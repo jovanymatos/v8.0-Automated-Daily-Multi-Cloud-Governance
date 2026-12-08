@@ -1,5 +1,5 @@
 {
-  "schema_version": "7.0.0-Daily-SDLC-Audit-Governance",
+  "schema_version": "8.0.0-Automated-GitOps-Governance",
   "scoring_weights": {
     "min_match_threshold": 0.42,
     "framework_crosswalk_boost": 0.15,
@@ -22,6 +22,14 @@
     "aws_instance": ["virtualmachine", "ec2", "instance"],
     "aws_db_instance": ["rds", "database", "dbinstance"],
     "aws_eks_cluster": ["eks", "kubernetescluster", "k8s"],
-    "aws_cloudtrail": ["cloudtrail", "audittrail", "logging"]
+    "aws_cloudtrail": ["cloudtrail", "audittrail", "logging"],
+    "google_storage_bucket": ["gcsbucket", "storagebucket", "bucket"],
+    "google_compute_security_policy": ["cloudarmor", "securitypolicy", "waf"],
+    "google_compute_firewall": ["firewall", "firewallrule", "vpcfirewall"],
+    "google_container_cluster": ["gke", "gkecluster", "kubernetescluster", "k8s"],
+    "google_sql_database_instance": ["cloudsql", "sqldatabase", "database"],
+    "google_kms_crypto_key": ["cloudkms", "kmskey", "encryptionkey"],
+    "google_compute_instance": ["computeinstance", "virtualmachine", "gce"],
+    "google_logging_project_sink": ["loggingsink", "auditlog", "logging"]
   }
 }

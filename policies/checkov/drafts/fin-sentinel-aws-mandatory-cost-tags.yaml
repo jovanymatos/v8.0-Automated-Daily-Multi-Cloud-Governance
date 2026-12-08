@@ -1,0 +1,15 @@
+---
+# Auto-generated Checkov Custom YAML Policy (Layer 1: CI / PR Static Scan)
+metadata:
+  id: "CKV2_CUSTOM_AWS_REQUIRE_BANK_COSTC"
+  name: "Require Bank CostCenter, DataClassification, and AppID tags on all AWS resources"
+  category: "TAGS"
+  severity: "HIGH"
+definition:
+  cond_type: "attribute"
+  resource_types:
+    - "aws_db_instance"
+    - "aws_instance"
+    - "aws_s3_bucket"
+  attribute: "tags.CostCenter"
+  operator: "exists"

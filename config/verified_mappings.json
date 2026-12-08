@@ -1,0 +1,24 @@
+{
+  "schema_version": "8.0.0-Automated-GitOps-Governance",
+  "description": "SME-pinned deterministic 1:1:1 mappings across Checkov (L1), HashiCorp Sentinel (L2), and Wiz CCR (L3). Locked at 1.00 confidence to prevent drift when heuristic scoring weights change.",
+  "verified_mappings": [
+    {
+      "cloud_provider": "AZURE",
+      "policy_guid": "sentinel-azurerm-storage-https-only",
+      "wiz_short_id": "StorageAccount-001",
+      "checkov_id": "CKV_AZURE_3",
+      "verified_by": "Cloud Security Governance Board",
+      "verified_at": "2026-12-01",
+      "notes": "Verified 1:1:1 tri-mapping for Azure Storage HTTPS-only enforcement (CCM CEK-03, CIS 3.1)."
+    },
+    {
+      "cloud_provider": "AWS",
+      "policy_guid": "sentinel-aws-s3-block-public-access",
+      "wiz_short_id": "S3Bucket-004",
+      "checkov_id": "CKV_AWS_53",
+      "verified_by": "Cloud Security Governance Board",
+      "verified_at": "2026-12-01",
+      "notes": "Verified 1:1:1 tri-mapping for AWS S3 Block Public Access (CCM DSP-17, CIS AWS 2.1.5)."
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "schema_version": "8.0.0-Automated-GitOps-Governance",
+  "description": "Human-owned SDLC exception & ticket registry governed via Git PR approvals and CODEOWNERS. Merged into machine-generated daily audit snapshots.",
+  "exceptions": [
+    {
+      "key": "AWS:MISSING-SENTINEL-RDS-011:RDS-011",
+      "cloud_provider": "AWS",
+      "policy_guid": "MISSING-SENTINEL-RDS-011",
+      "wiz_short_id": "RDS-011",
+      "sdlc_governance_stage": "Excluded (Documented Rule Exception)",
+      "rule_exception_status": "Excluded - Not Applicable to Cloud Architecture",
+      "exception_justification": "RDS encryption enforced via golden Terraform module and SCP guardrails; standalone Sentinel policy deferred pending v8.0 module consolidation.",
+      "compensating_control": "CKV_AWS_16 (Checkov L1) + AWS SCP Deny Unencrypted RDS",
+      "approver_signoff": "Approved Exception (Policies Review - Policy Review Lead)",
+      "team_action_ticket": "SNOW-CHG0094120",
+      "next_periodic_review_date": "2027-03-07"
+    },
+    {
+      "key": "AWS:fin-sentinel-aws-mandatory-cost-tags:UNMAPPED",
+      "cloud_provider": "AWS",
+      "policy_guid": "fin-sentinel-aws-mandatory-cost-tags",
+      "wiz_short_id": "UNMAPPED",
+      "sdlc_governance_stage": "Custom Rule SDLC Development (Custom Rule Engineering Lead)",
+      "rule_exception_status": "Custom Rule Pending Deployment",
+      "exception_justification": "Internal bank CostCenter/DataClassification tag guardrail enforced in Sentinel; custom Wiz OPA Rego CCR queued for GitOps rollout.",
+      "compensating_control": "HashiCorp Sentinel hard-mandatory + CKV2_CUSTOM_AWS_TAGS",
+      "approver_signoff": "Pending Custom Rule Management (Custom Rule Engineering Lead)",
+      "team_action_ticket": "SNOW-REQ0088412",
+      "next_periodic_review_date": "2026-12-18"
+    }
+  ]
+}

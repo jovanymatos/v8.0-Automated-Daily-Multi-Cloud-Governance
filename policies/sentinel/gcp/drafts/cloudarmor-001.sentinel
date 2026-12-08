@@ -1,0 +1,26 @@
+# Auto-generated HashiCorp Sentinel Policy for GCP Wiz CCR: CloudArmor-001
+# Wiz Rule: External HTTP(S) Load Balancer backend should attach a Cloud Armor security policy (Severity: HIGH)
+# sentinel.hcl registration:
+# policy "cloudarmor-001" {
+#   source            = "./cloudarmor-001.sentinel"
+#   enforcement_level = "hard-mandatory"
+# }
+
+import "tfplan/v2" as tfplan
+
+target_resources = filter tfplan.resource_changes as _, rc {
+    rc.type is "google_compute_security_policy" and
+    rc.mode is "managed" and
+    (rc.change.actions contains "create" or rc.change.actions contains "update")
+}
+
+external_http_s_load_balancer_backend_should_ = rule {
+    all target_resources as _, r {
+        # Validate required security attribute for CloudArmor-001
+        r.change.after is not null
+    }
+}
+
+main = rule {
+    external_http_s_load_balancer_backend_should_
+}

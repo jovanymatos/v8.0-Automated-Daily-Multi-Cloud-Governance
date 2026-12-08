@@ -1,0 +1,78 @@
+{
+  "schema_version": "8.0.0-Automated-GitOps-Governance",
+  "generated_at": "2026-12-08T01:31:30.018221+00:00",
+  "audit_observation": "Noncompliance with SDLC Practices for Automated Cloud Security Policy Deployments",
+  "artifact_count": 14,
+  "artifacts": [
+    {
+      "path": "config/custom_taxonomy.json",
+      "sha256": "7b9d1f0b965940efca871770f29ac7b8a34d109b6179e9902cff94d95e22ffa6",
+      "bytes": 1977
+    },
+    {
+      "path": "config/verified_mappings.json",
+      "sha256": "609f252aa179acac1f35a3df3848f7b50846a9036e3ae0b465bdc84591b067ef",
+      "bytes": 1050
+    },
+    {
+      "path": "data/baseline_sdlc_audit.json",
+      "sha256": "61004a16650ed12c7e917045fcc41cb928d4cdb006e0640410d198a94ba932b3",
+      "bytes": 23536
+    },
+    {
+      "path": "data/exceptions_registry.json",
+      "sha256": "f971996de1fe9b9ba09956d7fd1ab3fcdf8ed09f4cae457f599221bff736cbf9",
+      "bytes": 1834
+    },
+    {
+      "path": "policies/checkov/drafts/fin-sentinel-aws-mandatory-cost-tags.yaml",
+      "sha256": "5c174b9187829ab75c05c77e77572ecb2e43e4362d5410e624c9ee9640f1adac",
+      "bytes": 435
+    },
+    {
+      "path": "policies/sentinel/aws/drafts/rds-011.sentinel",
+      "sha256": "55acaa40b43318c2a69649181694c8fa31f5a2e0ec7e034301e7b9d21129414f",
+      "bytes": 804
+    },
+    {
+      "path": "policies/sentinel/aws/drafts/test/rds-011/pass.hcl",
+      "sha256": "8fa0b6aec6155645248362968c2b8cfbb8b0aa6dd6f5667d2b8b5c6b6fc0ff93",
+      "bytes": 95
+    },
+    {
+      "path": "policies/sentinel/gcp/drafts/cloudarmor-001.sentinel",
+      "sha256": "d1e0b33277d6fcc26980c12674f0dfd40c158b8bf8f876604ee488b6ace494cb",
+      "bytes": 864
+    },
+    {
+      "path": "policies/sentinel/gcp/drafts/test/cloudarmor-001/pass.hcl",
+      "sha256": "a1074f1957a7c69cba500be75c0a597f4e6cc42b94da5186e08532bd8ba0493e",
+      "bytes": 102
+    },
+    {
+      "path": "policies/wiz_rego/drafts/fin-sentinel-aws-mandatory-cost-tags.rego",
+      "sha256": "487b7c98c1f1929be36287b077c78cb41c341e0fa3e7d7b6f15093adb73ed835",
+      "bytes": 755
+    },
+    {
+      "path": "policies/wiz_rego/drafts/fin-sentinel-aws-mandatory-cost-tags_test.rego",
+      "sha256": "0ca3938492f713c633abbe55f7f07d776cea98cd9b92d62936bdd67f8ecad0e8",
+      "bytes": 227
+    },
+    {
+      "path": "reports/daily_delta_digest.md",
+      "sha256": "8b60a3a383f6cc880da3806596839e8dc8632524328df2465647d0e1b355f18e",
+      "bytes": 2311
+    },
+    {
+      "path": "reports/interactive_mapping_report.html",
+      "sha256": "bd41a01661f25ecee4a8eae60989f2f5ce4d6ed0c636d1614b7d1e1a5b314e0c",
+      "bytes": 34274
+    },
+    {
+      "path": "reports/sdlc_cloud_policy_governance_audit.csv",
+      "sha256": "dcaf37a93ce7d75d097dfd99a8087f03234d04b55b5a2a7816cf9bb4af66b6d3",
+      "bytes": 14544
+    }
+  ]
+}

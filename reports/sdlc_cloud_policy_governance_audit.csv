@@ -1,5 +1,5 @@
-cloud_provider,source_engine,gap_direction,checkov_id,checkov_status,ccr_change_status,policy_created_at,wiz_updated_at,sdlc_governance_stage,rule_exception_status,exception_justification,approver_signoff,next_periodic_review_date,finding_validation_status,issue_generation_configured,security_graph_status,preventative_control_coverage,team_action_ticket,azure_policy_guid,azure_policy_name,azure_policy_type,azure_category,azure_default_effect,azure_resource_types,azure_condition_fields,wiz_rule_id,wiz_short_id,wiz_rule_name,wiz_severity,wiz_native_types,mapping_tier,confidence_score,shared_controls,review_status,mapping_rationale,generated_checkov_yaml,generated_sentinel_skeleton,generated_rego_skeleton
-AZURE,HashiCorp Sentinel,Bidirectional Parity (Covered),CKV_AZURE_3,Built-In CKV Active (CI/PR Gate),Updated CCR (1d Daily),2026-12-07,2026-12-07T06:15:00Z,Daily SDLC Review & Testing Queue,Active Policy (Pending Daily Sign-Off),N/A (Active Baseline Control under 1-day Daily SDLC evaluation),Pending Policies Review (Policy Review Lead),2027-03-07,Validated · Issue Gen Enabled,Enabled (Auto-Creates Wiz Issue),"Graph Linked (2 Control, 4 Failing / 182 Passing)",3-Layer Active (CKV_AZURE_3 + HashiCorp Sentinel hard-mandatory + Wiz),"None (Covered in Checkov, Sentinel & Wiz)",sentinel-azurerm-storage-https-only,Enforce HTTPS traffic only on Azure Storage Accounts,Sentinel-IaC,Storage,hard-mandatory,azurerm_storage_account,enable_https_traffic_only,wc-az-001,StorageAccount-001,Storage account should enforce secure transfer (HTTPS),HIGH,storageaccount,Tier 2: Compliance Crosswalk,0.6733,"CCM CEK-03, CIS 3.1",Approved (Crosswalk),"Shared controls: CCM CEK-03, CIS 3.1; Matched AZURE resource type; Similarity=0.67","---
+mapping_tier,confidence_score,mapping_pinned,is_new_policy,policy_created_at,last_policy_update_at,cloud_provider,native_cloud_engine,native_cloud_policy_id,native_cloud_policy_name,cross_cloud_provider,cross_cloud_native_engine,cross_cloud_native_id,cross_cloud_wiz_id,cross_cloud_policy_name,source_engine,gap_direction,checkov_id,checkov_status,ccr_change_status,wiz_updated_at,sdlc_governance_stage,rule_exception_status,exception_justification,approver_signoff,next_periodic_review_date,reassessment_sla_status,days_until_reassessment,finding_validation_status,issue_generation_configured,security_graph_status,preventative_control_coverage,team_action_ticket,azure_policy_guid,azure_policy_name,azure_policy_type,azure_category,azure_default_effect,azure_resource_types,azure_condition_fields,wiz_rule_id,wiz_short_id,wiz_rule_name,wiz_severity,wiz_native_types,shared_controls,review_status,mapping_rationale,generated_checkov_yaml,generated_sentinel_skeleton,generated_rego_skeleton
+Tier 1: Exact Native ID (SME Pinned),1.0,True,False,2026-06-06,2026-12-08T06:15:00Z,AZURE,Azure Policy,404c3081-a854-4457-ae30-26a93ef643f9,Secure transfer to storage accounts should be enabled,AWS,AWS Config,s3-bucket-ssl-requests-only,S3Bucket-009,S3 buckets should enforce SSL/TLS requests only,HashiCorp Sentinel,Bidirectional Parity (Covered),CKV_AZURE_3,Built-In CKV Active (CI/PR Gate),Updated CCR (24h Daily),2026-12-08T06:15:00Z,Daily SDLC Review & Testing Queue,Active Policy (Pending Daily Sign-Off),N/A (Active Baseline Control under 1-day Daily SDLC evaluation),Pending Policies Review (Policy Review Lead),2027-03-08,Healthy (T-90d),90,Validated (AZURE Env),Enabled (Auto-Creates Wiz Issue),"Graph Linked (2 Control, 4 Failing / 182 Passing)",3-Layer Active (CKV_AZURE_3 + Sentinel hard-mandatory + Wiz),"None (Covered in Checkov, Sentinel & Wiz)",sentinel-azurerm-storage-https-only,Enforce HTTPS traffic only on Azure Storage Accounts,Sentinel-IaC,Storage,hard-mandatory,azurerm_storage_account,enable_https_traffic_only,wc-az-001,StorageAccount-001,Storage account should enforce secure transfer (HTTPS),HIGH,storageaccount,"CCM CEK-03, CIS 3.1",SME Pinned (1:1:1),"SME Pinned (Cloud Security Governance Board): Verified 1:1:1 tri-mapping for Azure Storage HTTPS-only enforcement (CCM CEK-03, CIS 3.1).","---
 # Auto-generated Checkov Custom YAML Policy (Layer 1: CI / PR Static Scan)
 metadata:
   id: ""CKV_AZURE_3""
@@ -11,22 +11,8 @@ definition:
   resource_types:
     - ""azurerm_storage_account""
   attribute: ""enable_https_traffic_only""
-  operator: ""exists""",,"package wiz
-
-# Auto-generated Wiz Custom CCR (OPA Rego) for AZURE HashiCorp Sentinel: Enforce HTTPS traffic only on Azure Storage Accounts
-# Source Policy ID: sentinel-azurerm-storage-https-only | Enforcement Level: hard-mandatory
-# Target Resource Type(s): azurerm_storage_account
-
-default result = ""PASS""
-
-result = ""FAIL"" {
-    # Verify runtime resource attribute mapped from HashiCorp Sentinel: enable_https_traffic_only
-    input.enable_https_traffic_only == null
-}
-
-currentConfiguration := sprintf(""Evaluated field 'enable_https_traffic_only' on AZURE resource %v"", [input.id])
-expectedConfiguration := ""Enforce HTTPS traffic only on Azure Storage Accounts must comply with enterprise security standard"""
-AWS,HashiCorp Sentinel,Bidirectional Parity (Covered),CKV_AWS_53,Built-In CKV Active (CI/PR Gate),Updated CCR (1d Daily),2026-12-06,2026-12-06T11:00:00Z,Daily SDLC Review & Testing Queue,Active Policy (Pending Daily Sign-Off),N/A (Active Baseline Control under 1-day Daily SDLC evaluation),Pending Policies Review (Policy Review Lead),2027-03-07,Validated · Issue Gen Enabled,Enabled (Auto-Creates Wiz Issue),"Graph Linked (3 Control, 1 Failing / 410 Passing)",3-Layer Active (CKV_AWS_53 + HashiCorp Sentinel hard-mandatory + Wiz),"None (Covered in Checkov, Sentinel & Wiz)",sentinel-aws-s3-block-public-access,Block S3 bucket public access at account and bucket level,Sentinel-IaC,Storage,hard-mandatory,aws_s3_bucket_public_access_block,"block_public_acls, block_public_policy",wc-aws-101,S3Bucket-004,S3 bucket should block public access,CRITICAL,bucket,Tier 1: Exact Native ID,0.9892,"CCM DSP-17, CIS AWS 2.1.5",Auto-Approved (1:1),"Shared controls: CCM DSP-17, CIS AWS 2.1.5; Matched AWS resource type; Similarity=0.99","---
+  operator: ""exists""",,
+Tier 1: Exact Native ID (SME Pinned),1.0,True,False,2026-05-12,2026-12-07T11:00:00Z,AWS,AWS Config / SCP,s3-account-level-public-access-blocks,S3 Account & Bucket Public Access Block Enabled,AZURE,Azure Policy,4fa4b6c0-31ca-4c0d-b10d-24b96f62a751,StorageAccount-005,Storage accounts should disallow public blob access,HashiCorp Sentinel,Bidirectional Parity (Covered),CKV_AWS_53,Built-In CKV Active (CI/PR Gate),Updated CCR (24h Daily),2026-12-07T11:00:00Z,Daily SDLC Review & Testing Queue,Active Policy (Pending Daily Sign-Off),N/A (Active Baseline Control under 1-day Daily SDLC evaluation),Pending Policies Review (Policy Review Lead),2027-03-08,Healthy (T-90d),90,Validated (AWS Env),Enabled (Auto-Creates Wiz Issue),"Graph Linked (3 Control, 1 Failing / 410 Passing)",3-Layer Active (CKV_AWS_53 + Sentinel hard-mandatory + Wiz),"None (Covered in Checkov, Sentinel & Wiz)",sentinel-aws-s3-block-public-access,Block S3 bucket public access at account and bucket level,Sentinel-IaC,Storage,hard-mandatory,aws_s3_bucket_public_access_block,"block_public_acls, block_public_policy",wc-aws-101,S3Bucket-004,S3 bucket should block public access,CRITICAL,bucket,"CCM DSP-17, CIS AWS",SME Pinned (1:1:1),"SME Pinned (Cloud Security Governance Board): Verified 1:1:1 tri-mapping for AWS S3 Block Public Access (CCM DSP-17, CIS AWS 2.1.5).","---
 # Auto-generated Checkov Custom YAML Policy (Layer 1: CI / PR Static Scan)
 metadata:
   id: ""CKV_AWS_53""
@@ -39,10 +25,10 @@ definition:
     - ""aws_s3_bucket_public_access_block""
   attribute: ""block_public_acls""
   operator: ""exists""",,
-AWS,HashiCorp Sentinel,Sentinel -> Wiz Gap (Missing Wiz CCR),CKV2_CUSTOM_AWS_REQUIRE_BANK_COSTCENTE,Custom Checkov YAML Needed (CI/PR Gap),Gap: Missing in Wiz,2026-12-07,N/A,Custom Rule SDLC Development (Custom Rule Engineering Lead),Custom Rule Pending Deployment,Internal policy enforced in Sentinel; custom Wiz OPA Rego rule in SDLC development.,Pending Custom Rule Management (Custom Rule Engineering Lead),2027-03-07,Relevant (AWS Custom Guardrail),Not Configured (Requires Custom Wiz CCR),No Linked Graph Control,Preventative HashiCorp Sentinel (hard-mandatory) Only — Missing Wiz Drift Check,Create Team Issue: Deploy Custom Wiz OPA Rego CCR & CKV2_CUSTOM_AWS_REQUIRE_BANK_COSTCENTE,fin-sentinel-aws-mandatory-cost-tags,"Require Bank CostCenter, DataClassification, and AppID tags on all AWS resources",Custom,Tags,hard-mandatory,"aws_db_instance, aws_instance, aws_s3_bucket","tags.CostCenter, tags.DataClassification",UNMAPPED,UNMAPPED,No Equivalent Built-In Wiz Rule Found,N/A,N/A,Tier 5: Coverage Gap,0.3928,"CCM GRC-01, FFIEC ASSET GOVERNANCE",Action Required: Build Custom Wiz Rego Rule,No equivalent built-in Wiz CCR above threshold 0.42 (best=0.39),"---
+Tier 5: Coverage Gap,0.3293,False,False,2026-12-08,2026-12-08T00:00:00Z,AWS,AWS Config / SCP,required-tags (SCP-Tag-Policy),"Required Enterprise CostCenter, DataClassification & AppID Tags",AZURE,Azure Policy,871b6d14-10aa-478d-b590-94f262ecfa99,Custom OPA Rego,"Require Enterprise CostCenter, GLCode & DataClassification tags on Azure resources",HashiCorp Sentinel,Sentinel -> Wiz Gap (Missing Wiz CCR),CKV2_CUSTOM_AWS_REQUIRE_BANK_COSTC,Custom Checkov YAML Needed (CI/PR Gap),Gap: Missing in Wiz,N/A,Custom Rule SDLC Development (Custom Rule Engineering Lead),Custom Rule Pending Deployment,Internal bank CostCenter/DataClassification tag guardrail enforced in Sentinel; custom Wiz OPA Rego CCR queued for GitOps rollout.,Pending Custom Rule Management (Custom Rule Engineering Lead),2026-12-18,Reminder Due (T-10d),10,Relevant (AWS Custom Guardrail),Not Configured (Requires Custom Wiz CCR),No Linked Graph Control,Preventative HashiCorp Sentinel (hard-mandatory) Only — Missing Wiz Drift Check,SNOW-REQ0088412,fin-sentinel-aws-mandatory-cost-tags,"Require Bank CostCenter, DataClassification, and AppID tags on all AWS resources",Custom,Tags,hard-mandatory,"aws_db_instance, aws_instance, aws_s3_bucket","tags.CostCenter, tags.DataClassification",UNMAPPED,UNMAPPED,No Equivalent Built-In Wiz Rule Found,N/A,N/A,"CCM GRC-01, FFIEC ASSET GOVERNANCE, FFIEC COSTCENTER",Action Required: Build Custom Wiz Rego Rule,Matched AWS resource type; Similarity=0.33,"---
 # Auto-generated Checkov Custom YAML Policy (Layer 1: CI / PR Static Scan)
 metadata:
-  id: ""CKV2_CUSTOM_AWS_REQUIRE_BANK_COSTCENTE""
+  id: ""CKV2_CUSTOM_AWS_REQUIRE_BANK_COSTC""
   name: ""Require Bank CostCenter, DataClassification, and AppID tags on all AWS resources""
   category: ""TAGS""
   severity: ""HIGH""
@@ -56,7 +42,7 @@ definition:
   operator: ""exists""",,"package wiz
 
 # Auto-generated Wiz Custom CCR (OPA Rego) for AWS HashiCorp Sentinel: Require Bank CostCenter, DataClassification, and AppID tags on all AWS resources
-# Source Policy ID: fin-sentinel-aws-mandatory-cost-tags | Enforcement Level: hard-mandatory
+# Source Sentinel ID: fin-sentinel-aws-mandatory-cost-tags | Enforcement Level: hard-mandatory
 # Target Resource Type(s): aws_db_instance, aws_instance, aws_s3_bucket
 
 default result = ""PASS""
@@ -68,7 +54,20 @@ result = ""FAIL"" {
 
 currentConfiguration := sprintf(""Evaluated field 'tags.CostCenter' on AWS resource %v"", [input.id])
 expectedConfiguration := ""Require Bank CostCenter, DataClassification, and AppID tags on all AWS resources must comply with enterprise security standard"""
-AWS,Missing HashiCorp Sentinel,Wiz -> Sentinel Gap (Missing Sentinel Policy),CKV_AWS_16,Built-In CKV Active (CKV_AWS_16 in CI/PR),New CCR (1d Daily),2026-12-07,2026-12-07T05:30:00Z,Excluded (Documented Rule Exception),Excluded - Not Applicable to Cloud Architecture,Wiz rule (RDS-011) evaluated during daily review and excluded as not applicable to AWS architecture.,Approved Exception (Policies Review - Policy Review Lead),2027-03-07,Excluded / Not Applicable (Exception),Disabled (Rule Exception),"Graph Linked (2 Control, 0 Failing / 95 Passing)",Gap: Wiz Runtime + CKV_AWS_16 — Missing AWS HashiCorp Sentinel Gate,Create Team Issue: Author AWS HashiCorp Sentinel Policy (aws_db_instance),MISSING-SENTINEL-RDS-011,[Missing HashiCorp Sentinel] RDS DB instance storage encryption should be enabled with KMS CMK,Missing-Sentinel,RDS,Missing (No Sentinel in TFC/TFE),aws_db_instance,tfplan.resource_changes (aws_db_instance),wc-aws-205,RDS-011,RDS DB instance storage encryption should be enabled with KMS CMK,HIGH,rds,Tier 5: Coverage Gap,0.0,"CCM CEK-04, PCI-DSS, WSCT-AWS-309",Action Required: Deploy Generated AWS HashiCorp Sentinel Policy,Active AWS Wiz CCR (RDS-011) maps to CKV_AWS_16 in CI but lacks a TFC/TFE Sentinel policy,"---
+Tier 1: Exact Native ID,0.98,False,False,2026-06-06,2026-12-08T06:00:00Z,GCP,GCP Org Policy,constraints/storage.publicAccessPrevention,Enforce Public Access Prevention & Uniform Bucket-Level Access on GCS,AWS,AWS Config / SCP,s3-account-level-public-access-blocks,S3Bucket-004,S3 bucket should block public access (Azure: StorageAccount-005),HashiCorp Sentinel,Bidirectional Parity (Covered),CKV_GCP_29,Built-In CKV Active (CI/PR Gate),Updated CCR (24h Daily),2026-12-08T06:00:00Z,Daily SDLC Review & Testing Queue,Active Policy (Pending Daily Sign-Off),N/A (Active Baseline Control under 1-day Daily SDLC evaluation),Pending Policies Review (Policy Review Lead),2027-03-08,Healthy (T-90d),90,Validated (GCP Env),Enabled (Auto-Creates Wiz Issue),"Graph Linked (2 Control, 2 Failing / 265 Passing)",3-Layer Active (CKV_GCP_29 + Sentinel hard-mandatory + Wiz),"None (Covered in Checkov, Sentinel & Wiz)",sentinel-gcp-gcs-public-access-prevention,Enforce Public Access Prevention and Uniform Bucket-Level Access on GCS Buckets,Sentinel-IaC,Storage,hard-mandatory,google_storage_bucket,"public_access_prevention, uniform_bucket_level_access",wc-gcp-401,GCSBucket-001,GCS bucket should enforce public access prevention and uniform bucket-level access,CRITICAL,gcsbucket,"CCM DSP-17, CIS GCP",Auto-Approved (1:1:1),"Shared controls: CCM DSP-17, CIS GCP; Matched GCP resource type; Similarity=0.98","---
+# Auto-generated Checkov Custom YAML Policy (Layer 1: CI / PR Static Scan)
+metadata:
+  id: ""CKV_GCP_29""
+  name: ""Enforce Public Access Prevention and Uniform Bucket-Level Access on GCS Buckets""
+  category: ""STORAGE""
+  severity: ""HIGH""
+definition:
+  cond_type: ""attribute""
+  resource_types:
+    - ""google_storage_bucket""
+  attribute: ""public_access_prevention""
+  operator: ""exists""",,
+Tier 5: Coverage Gap,0.0,False,True,2026-12-08,2026-12-08T05:30:00Z,AWS,AWS Config,rds-storage-encrypted,RDS DB Instance Storage Encryption Enabled (KMS CMK),AZURE,Azure Policy,17k78e20-9358-41c9-923c-fb736d382a12,SQLDatabase-002,Azure SQL database should have Transparent Data Encryption (TDE) enabled,Missing HashiCorp Sentinel,Wiz -> Sentinel Gap (Missing Sentinel Policy),CKV_AWS_16,Built-In CKV Active (CKV_AWS_16 in CI/PR),New CCR (24h Daily),2026-12-08T05:30:00Z,Excluded (Documented Rule Exception),Excluded - Not Applicable to Cloud Architecture,RDS encryption enforced via golden Terraform module and SCP guardrails; standalone Sentinel policy deferred pending v8.0 module consolidation.,Approved Exception (Policies Review - Policy Review Lead),2027-03-07,Healthy (T-89d),89,Excluded / Not Applicable (Exception),Disabled (Rule Exception),"Graph Linked (2 Control, 0 Failing / 95 Passing)",Gap: Wiz Runtime + CKV_AWS_16 — Missing AWS HashiCorp Sentinel Gate,SNOW-CHG0094120,MISSING-SENTINEL-RDS-011,[Missing HashiCorp Sentinel] RDS DB instance storage encryption should be enabled with KMS CMK,Missing-Sentinel,RDS,Missing (No Sentinel in TFC/TFE),aws_db_instance,tfplan.resource_changes (aws_db_instance),wc-aws-205,RDS-011,RDS DB instance storage encryption should be enabled with KMS CMK,HIGH,rds,"CCM CEK-04, PCI-DSS, WSCT-AWS-309",Action Required: Deploy Generated AWS HashiCorp Sentinel Policy,Active AWS Wiz CCR (RDS-011) maps to CKV_AWS_16 in CI but lacks a TFC/TFE Sentinel policy,"---
 # Auto-generated Checkov Custom YAML Policy (Layer 1: CI / PR Static Scan)
 metadata:
   id: ""CKV_AWS_16""
@@ -96,7 +95,7 @@ target_resources = filter tfplan.resource_changes as _, rc {
     (rc.change.actions contains ""create"" or rc.change.actions contains ""update"")
 }
 
-rds_db_instance_storage_encryption_should_be = rule {
+rds_db_instance_storage_encryption_should_be_ = rule {
     all target_resources as _, r {
         # Validate required security attribute for RDS-011
         r.change.after is not null
@@ -104,5 +103,43 @@ rds_db_instance_storage_encryption_should_be = rule {
 }
 
 main = rule {
-    rds_db_instance_storage_encryption_should_be
+    rds_db_instance_storage_encryption_should_be_
+}",
+Tier 5: Coverage Gap,0.0,False,True,2026-12-08,2026-12-08T04:50:00Z,GCP,GCP Cloud Armor,compute.securityPolicies.owasp-waf-ddos,Google Cloud Armor WAF & Adaptive DDoS Security Policy Enforced,AWS,AWS WAF / Config,wafv2-logging-enabled / alb-waf-enabled,WAF-002,AWS WAFv2 / Azure Front Door WAF policy attached to external load balancers,Missing HashiCorp Sentinel,Wiz -> Sentinel Gap (Missing Sentinel Policy),CKV_GCP_73,Built-In CKV Active (CKV_GCP_73 in CI/PR),New CCR (24h Daily),2026-12-08T04:50:00Z,Daily SDLC Review & Testing Queue,Active Wiz Rule (Missing Sentinel Gate),Active daily Wiz rule; requires SDLC evaluation and HashiCorp Sentinel preventative deployment.,Pending Policies Review (Policy Review Lead),2027-03-08,Healthy (T-90d),90,Validated · Issue Gen Enabled,Enabled (Auto-Creates Wiz Issue),"Graph Linked (1 Control, 3 Failing / 44 Passing)",Gap: Wiz Runtime + CKV_GCP_73 — Missing GCP HashiCorp Sentinel Gate,Create Team Issue: Author GCP HashiCorp Sentinel Policy (google_compute_security_policy),MISSING-SENTINEL-CLOUDARMOR-001,[Missing HashiCorp Sentinel] External HTTP(S) Load Balancer backend should attach a Cloud Armor security policy,Missing-Sentinel,CLOUDARMOR,Missing (No Sentinel in TFC/TFE),google_compute_security_policy,tfplan.resource_changes (google_compute_security_policy),wc-gcp-409,CloudArmor-001,External HTTP(S) Load Balancer backend should attach a Cloud Armor security policy,HIGH,cloudarmor,"CCM IVS-03, PCI-DSS, WSCT-GCP-509",Action Required: Deploy Generated GCP HashiCorp Sentinel Policy,Active GCP Wiz CCR (CloudArmor-001) maps to CKV_GCP_73 in CI but lacks a TFC/TFE Sentinel policy,"---
+# Auto-generated Checkov Custom YAML Policy (Layer 1: CI / PR Static Scan)
+metadata:
+  id: ""CKV_GCP_73""
+  name: ""External HTTP(S) Load Balancer backend should attach a Cloud Armor security policy""
+  category: ""CLOUDARMOR""
+  severity: ""HIGH""
+definition:
+  cond_type: ""attribute""
+  resource_types:
+    - ""google_compute_security_policy""
+  attribute: ""security_configuration""
+  operator: ""exists""","# Auto-generated HashiCorp Sentinel Policy for GCP Wiz CCR: CloudArmor-001
+# Wiz Rule: External HTTP(S) Load Balancer backend should attach a Cloud Armor security policy (Severity: HIGH)
+# sentinel.hcl registration:
+# policy ""cloudarmor-001"" {
+#   source            = ""./cloudarmor-001.sentinel""
+#   enforcement_level = ""hard-mandatory""
+# }
+
+import ""tfplan/v2"" as tfplan
+
+target_resources = filter tfplan.resource_changes as _, rc {
+    rc.type is ""google_compute_security_policy"" and
+    rc.mode is ""managed"" and
+    (rc.change.actions contains ""create"" or rc.change.actions contains ""update"")
+}
+
+external_http_s_load_balancer_backend_should_ = rule {
+    all target_resources as _, r {
+        # Validate required security attribute for CloudArmor-001
+        r.change.after is not null
+    }
+}
+
+main = rule {
+    external_http_s_load_balancer_backend_should_
 }",
