@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Multi-Cloud (AWS & Azure) 3-Layer Policy-as-Code Tri-Mapper & Daily SDLC Audit Governance Engine (v6.0)
+Multi-Cloud (AWS & Azure) 3-Layer Policy-as-Code Tri-Mapper & Daily SDLC Audit Governance Engine (v7.0)
 Designed to Remediate Audit Observation:
   "Noncompliance with SDLC Practices for Automated Cloud Security Policy Deployments"
 
 Addresses Key Audit & Regulatory Governance Requirements:
-  1. Daily (24-Hour) Automated Wiz Release Governance (--since-days 14 default):
+  1. Daily (24-Hour) Automated Wiz Release Governance (--since-days 1 default):
      - Captures all newly deployed or updated Wiz Cloud Configuration Rules (CCRs) across AWS & Azure
-       every two weeks and queues them for formal SDLC evaluation, testing, approval, and documentation.
+       every 24 hours and queues them for formal SDLC evaluation, testing, approval, and documentation.
   2. 3-Layer Architecture & Operational Impact Alignment:
      - Layer 1 (CI/PR Static Scan):     Checkov (CKV_AWS_* / CKV_AZURE_* & Custom Checkov YAML)
      - Layer 2 (Pre-Apply TFC/TFE Gate): HashiCorp Sentinel (.sentinel + sentinel.hcl via tfplan/v2)
@@ -22,6 +22,7 @@ import argparse
 import csv
 import difflib
 import glob
+import hashlib
 import json
 import logging
 import os
@@ -42,7 +43,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("sdlc_cloud_policy_governance")
 
-SCHEMA_VERSION = "7.0.0-Daily-SDLC-Audit-Governance"
+SCHEMA_VERSION = "8.0.0-Automated-GitOps-Governance"
 
 DEFAULT_STOP_WORDS = {
     "azure", "aws", "amazon", "policy", "sentinel", "hashicorp", "checkov", "should",
@@ -91,6 +92,14 @@ DEFAULT_MULTICLOUD_RESOURCE_MAP: Dict[str, Set[str]] = {
     "aws_iam_policy": {"iampolicy", "policy", "iam"},
     "aws_eks_cluster": {"eks", "kubernetescluster", "cluster"},
     "aws_cloudtrail": {"cloudtrail", "trail", "loggroup"},
+    "google_storage_bucket": {"gcsbucket", "storagebucket", "bucket", "storage"},
+    "google_compute_security_policy": {"cloudarmor", "securitypolicy", "waf"},
+    "google_compute_firewall": {"firewall", "firewallrule", "vpcfirewall", "network"},
+    "google_container_cluster": {"gke", "gkecluster", "kubernetescluster", "cluster"},
+    "google_sql_database_instance": {"cloudsql", "sqldatabase", "database", "dbinstance"},
+    "google_kms_crypto_key": {"cloudkms", "kmskey", "encryptionkey", "cryptokey"},
+    "google_compute_instance": {"computeinstance", "virtualmachine", "gce", "vm"},
+    "google_logging_project_sink": {"loggingsink", "auditlog", "logging"},
 }
 
 WIZ_NATIVE_TO_TERRAFORM_MAP: Dict[Tuple[str, str], str] = {
@@ -118,6 +127,18 @@ WIZ_NATIVE_TO_TERRAFORM_MAP: Dict[Tuple[str, str], str] = {
     ("AWS", "eks"): "aws_eks_cluster",
     ("AWS", "iamrole"): "aws_iam_role",
     ("AWS", "cloudtrail"): "aws_cloudtrail",
+    ("GCP", "gcsbucket"): "google_storage_bucket",
+    ("GCP", "storagebucket"): "google_storage_bucket",
+    ("GCP", "bucket"): "google_storage_bucket",
+    ("GCP", "cloudarmor"): "google_compute_security_policy",
+    ("GCP", "securitypolicy"): "google_compute_security_policy",
+    ("GCP", "firewallrule"): "google_compute_firewall",
+    ("GCP", "gkecluster"): "google_container_cluster",
+    ("GCP", "kubernetescluster"): "google_container_cluster",
+    ("GCP", "cloudsql"): "google_sql_database_instance",
+    ("GCP", "kmskey"): "google_kms_crypto_key",
+    ("GCP", "computeinstance"): "google_compute_instance",
+    ("GCP", "loggingsink"): "google_logging_project_sink",
 }
 
 BUILT_IN_CHECKOV_CATALOG: List[Dict[str, Any]] = [
@@ -226,6 +247,48 @@ BUILT_IN_CHECKOV_CATALOG: List[Dict[str, Any]] = [
         "keywords": {"cloudtrail", "kms", "validation", "enable_log_file_validation"},
         "title": "Ensure CloudTrail logs are encrypted at rest using KMS CMKs and validated",
     },
+    {
+        "checkov_id": "CKV_GCP_29",
+        "cloud_provider": "GCP",
+        "resource_types": {"google_storage_bucket"},
+        "keywords": {"gcs", "bucket", "uniform", "public", "uniform_bucket_level_access", "public_access_prevention"},
+        "title": "Ensure Cloud Storage buckets enforce uniform bucket-level access and public access prevention",
+    },
+    {
+        "checkov_id": "CKV_GCP_73",
+        "cloud_provider": "GCP",
+        "resource_types": {"google_compute_security_policy"},
+        "keywords": {"armor", "waf", "security", "policy", "owasp", "ddos"},
+        "title": "Ensure Cloud Armor security policy enforces WAF & adaptive DDoS protection",
+    },
+    {
+        "checkov_id": "CKV_GCP_25",
+        "cloud_provider": "GCP",
+        "resource_types": {"google_container_cluster"},
+        "keywords": {"gke", "private", "cluster", "enable_private_nodes", "master_authorized_networks"},
+        "title": "Ensure GKE clusters use private nodes and restrict control plane access",
+    },
+    {
+        "checkov_id": "CKV_GCP_6",
+        "cloud_provider": "GCP",
+        "resource_types": {"google_sql_database_instance"},
+        "keywords": {"sql", "cloudsql", "ssl", "tls", "require_ssl", "cmek"},
+        "title": "Ensure Cloud SQL database instances enforce SSL/TLS and CMEK encryption",
+    },
+    {
+        "checkov_id": "CKV_GCP_43",
+        "cloud_provider": "GCP",
+        "resource_types": {"google_kms_crypto_key"},
+        "keywords": {"kms", "rotation", "rotation_period", "crypto"},
+        "title": "Ensure Google Cloud KMS crypto keys are rotated within 90 days",
+    },
+    {
+        "checkov_id": "CKV_GCP_2",
+        "cloud_provider": "GCP",
+        "resource_types": {"google_compute_firewall"},
+        "keywords": {"firewall", "ssh", "rdp", "ingress", "22", "3389"},
+        "title": "Ensure GCP VPC Firewall does not allow unrestricted SSH/RDP from internet",
+    },
 ]
 
 DEFAULT_WEIGHTS = {
@@ -250,7 +313,7 @@ CONTROL_ID_REGEX = re.compile(
     r"|\b(?:AIS|BCR|CCC|CEK|DCS|DSP|EKM|GRC|HRS|IAM|IPY|IVS|LOG|SEF|STA|TVM|UEM)-\d{2}\b",
     re.IGNORECASE,
 )
-TF_RESOURCE_REGEX = re.compile(r"\b(azurerm_[a-z0-9_]+|aws_[a-z0-9_]+)\b", re.IGNORECASE)
+TF_RESOURCE_REGEX = re.compile(r"\b(azurerm_[a-z0-9_]+|aws_[a-z0-9_]+|google_[a-z0-9_]+)\b", re.IGNORECASE)
 SENTINEL_HCL_BLOCK_REGEX = re.compile(
     r'policy\s+"([^"]+)"\s*\{([^}]+)\}',
     re.MULTILINE | re.DOTALL,
@@ -306,6 +369,7 @@ class MappingResult:
     checkov_status: str
     # Step 1-4 CCR Review Workflow Metadata
     ccr_change_status: str
+    policy_created_at: str
     wiz_updated_at: str
     finding_validation_status: str
     issue_generation_configured: str
@@ -341,6 +405,21 @@ class MappingResult:
     generated_checkov_yaml: str
     generated_sentinel_skeleton: str
     generated_rego_skeleton: str
+    # v8.0 GitOps Governance, Policy Lifecycle & 90-Day SLA Tracking Fields
+    mapping_pinned: bool = False
+    is_new_policy: bool = False
+    last_policy_update_at: str = ""
+    reassessment_sla_status: str = "Healthy (>14d)"
+    days_until_reassessment: int = 90
+    # Native Cloud Policy Comparison & Cross-Cloud Equivalent Correlation
+    native_cloud_engine: str = ""
+    native_cloud_policy_id: str = ""
+    native_cloud_policy_name: str = ""
+    cross_cloud_provider: str = ""
+    cross_cloud_native_engine: str = ""
+    cross_cloud_native_id: str = ""
+    cross_cloud_wiz_id: str = ""
+    cross_cloud_policy_name: str = ""
 
 
 # =====================================================================
@@ -482,7 +561,7 @@ def fetch_wiz_rules_from_api(
     after_cursor: Optional[str] = None
     has_next = True
     use_minimal = False
-    providers = cloud_providers or ["AZURE", "AWS"]
+    providers = cloud_providers or ["AZURE", "AWS", "GCP"]
 
     while has_next:
         query = WIZ_CLOUD_CONFIG_QUERY_MINIMAL if use_minimal else WIZ_CLOUD_CONFIG_QUERY_PRIMARY
@@ -558,7 +637,12 @@ def fetch_hashicorp_sentinel_from_tfc_api(
                 pass
 
             tf_types = {m.lower() for m in TF_RESOURCE_REGEX.findall(f"{name} {desc} {sentinel_code}")}
-            cloud = "AWS" if any(t.startswith("aws_") for t in tf_types) or "aws" in name.lower() else "AZURE"
+            if any(t.startswith("google_") for t in tf_types) or "gcp" in name.lower() or "google" in name.lower():
+                cloud = "GCP"
+            elif any(t.startswith("aws_") for t in tf_types) or "aws" in name.lower():
+                cloud = "AWS"
+            else:
+                cloud = "AZURE"
             cond_attrs = set(re.findall(r"rc\.change\.after\.([a-zA-Z0-9_.]+)", sentinel_code))
             controls = {re.sub(r"\s+", " ", m.upper().strip()) for m in CONTROL_ID_REGEX.findall(f"{desc} {sentinel_code}")}
 
@@ -736,6 +820,158 @@ def fetch_aws_policies_live(aws_region: str = "us-east-1") -> List[PolicyControl
     return records
 
 
+def _get_gcp_access_token() -> str:
+    """Obtains a Google Cloud OAuth2 access token from GCP_ACCESS_TOKEN or gcloud CLI."""
+    token = os.environ.get("GCP_ACCESS_TOKEN", "").strip()
+    if token:
+        return token
+    res = subprocess.run(
+        ["gcloud", "auth", "print-access-token"],
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=25,
+    )
+    return res.stdout.strip()
+
+
+def fetch_gcp_policies_live(
+    gcp_org_id: Optional[str] = None,
+    gcp_project_id: Optional[str] = None,
+) -> List[PolicyControlRecord]:
+    """
+    Pulls Google Cloud (GCP) Security Policies live via GCP REST APIs (using GCP_ACCESS_TOKEN
+    from Workload Identity Federation or 'gcloud auth print-access-token'):
+      1. Organization Policy Constraints (orgpolicy.googleapis.com/v2)
+      2. Google Cloud Armor Security Policies (compute.googleapis.com/compute/v1)
+      3. Security Command Center (SCC) Security Health Analytics Custom Modules (securitycenter.googleapis.com/v1)
+    """
+    records: List[PolicyControlRecord] = []
+    org_id = (gcp_org_id or os.environ.get("GCP_ORG_ID", "")).strip()
+    project_id = (gcp_project_id or os.environ.get("GCP_PROJECT_ID", "")).strip()
+    if not (org_id or project_id):
+        logger.warning("Skipping --live-gcp: set GCP_ORG_ID and/or GCP_PROJECT_ID.")
+        return records
+
+    token = _get_gcp_access_token()
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+
+    # 1. GCP Organization Policy Constraints (Organization or Project scope)
+    org_policies: List[Dict[str, Any]] = []
+    parent_scope = f"organizations/{org_id}" if org_id else f"projects/{project_id}"
+    try:
+        next_page = ""
+        while True:
+            url = f"https://orgpolicy.googleapis.com/v2/{parent_scope}/policies?pageSize=100"
+            if next_page:
+                url += f"&pageToken={parse.quote(next_page)}"
+            body = http_request_with_retry(request.Request(url, headers=headers), timeout=45)
+            org_policies.extend(body.get("policies", []))
+            next_page = body.get("nextPageToken", "")
+            if not next_page:
+                break
+    except Exception as exc:
+        logger.warning("GCP Org Policy v2 fetch skipped (%s)", exc)
+
+    for pol in org_policies:
+        full_name = str(pol.get("name", ""))
+        constraint_slug = full_name.split("/")[-1] if full_name else "gcp-org-policy"
+        spec = pol.get("spec") or {}
+        rules = spec.get("rules") or []
+        enforced = any(bool(r.get("enforce")) for r in rules)
+        tf_res = {"google_storage_bucket"} if "storage" in constraint_slug.lower() else (
+            {"google_sql_database_instance"} if "sql" in constraint_slug.lower() else (
+                {"google_compute_instance"} if "compute" in constraint_slug.lower() else {"google_project_iam_member"}
+            )
+        )
+        records.append(
+            PolicyControlRecord(
+                policy_id=full_name or constraint_slug,
+                guid=constraint_slug.lower(),
+                cloud_provider="GCP",
+                source_engine="GCP Org Policy (Live)",
+                display_name=f"GCP Org Policy: {constraint_slug}",
+                description=f"Google Cloud Organization Policy constraint {constraint_slug} ({parent_scope}).",
+                category="GCP Org Policy",
+                policy_type="OrgPolicy",
+                default_effect="hard-mandatory" if enforced else "advisory",
+                target_resource_types=tf_res,
+                condition_fields={constraint_slug},
+                compliance_controls=set(),
+            )
+        )
+
+    # 2. Google Cloud Armor Security Policies (Project scope)
+    armor_policies: List[Dict[str, Any]] = []
+    if project_id:
+        try:
+            url = f"https://compute.googleapis.com/compute/v1/projects/{project_id}/global/securityPolicies"
+            body = http_request_with_retry(request.Request(url, headers=headers), timeout=45)
+            armor_policies.extend(body.get("items", []))
+        except Exception as exc:
+            logger.warning("GCP Cloud Armor Security Policies fetch skipped (%s)", exc)
+
+    for sp in armor_policies:
+        sp_name = str(sp.get("name") or sp.get("id") or "cloud-armor-policy")
+        sp_desc = str(sp.get("description") or f"Google Cloud Armor WAF/DDoS Security Policy {sp_name}")
+        rule_count = len(sp.get("rules") or [])
+        records.append(
+            PolicyControlRecord(
+                policy_id=str(sp.get("selfLink") or sp_name),
+                guid=f"gcp-cloud-armor-{sp_name.lower()}",
+                cloud_provider="GCP",
+                source_engine="GCP Cloud Armor (Live)",
+                display_name=f"Cloud Armor Security Policy: {sp_name} ({rule_count} rules)",
+                description=sp_desc,
+                category="Cloud Armor WAF",
+                policy_type="CloudArmor",
+                default_effect="hard-mandatory",
+                target_resource_types={"google_compute_security_policy"},
+                condition_fields={"adaptive_protection_config", "rule.action"},
+                compliance_controls={"CCM IVS-03", "PCI-DSS 6.4"},
+            )
+        )
+
+    # 3. Security Command Center (SCC) Security Health Analytics Custom Modules
+    scc_modules: List[Dict[str, Any]] = []
+    try:
+        url = f"https://securitycenter.googleapis.com/v1/{parent_scope}/securityHealthAnalyticsSettings/customModules"
+        body = http_request_with_retry(request.Request(url, headers=headers), timeout=45)
+        scc_modules.extend(body.get("securityHealthAnalyticsCustomModules", []))
+    except Exception as exc:
+        logger.warning("GCP SCC SHA Custom Modules fetch skipped (%s)", exc)
+
+    for mod in scc_modules:
+        mod_name = str(mod.get("displayName") or mod.get("name") or "scc-sha-module")
+        cfg = mod.get("customConfig") or {}
+        desc = str(cfg.get("description") or f"GCP Security Command Center SHA Module {mod_name}")
+        enabled_state = str(mod.get("enablementState", "ENABLED"))
+        records.append(
+            PolicyControlRecord(
+                policy_id=str(mod.get("name") or mod_name),
+                guid=re.sub(r"[^a-z0-9_-]+", "-", mod_name.lower()).strip("-"),
+                cloud_provider="GCP",
+                source_engine="GCP SCC SHA (Live)",
+                display_name=mod_name,
+                description=desc,
+                category="GCP SCC",
+                policy_type="SCC-CustomModule",
+                default_effect="hard-mandatory" if enabled_state == "ENABLED" else "advisory",
+                target_resource_types={"google_storage_bucket"},
+                condition_fields={"customConfig.predicate"},
+                compliance_controls={re.sub(r"\s+", " ", m.upper().strip()) for m in CONTROL_ID_REGEX.findall(desc)},
+            )
+        )
+
+    logger.info(
+        "Fetched %d GCP Org Policies, %d Cloud Armor Security Policies, and %d SCC SHA modules.",
+        len(org_policies),
+        len(armor_policies),
+        len(scc_modules),
+    )
+    return records
+
+
 # =====================================================================
 # CHECKOV CROSSWALK & 3-LAYER POLICY-AS-CODE GENERATORS
 # =====================================================================
@@ -772,6 +1008,15 @@ def resolve_checkov_mapping(
     return f"CKV2_CUSTOM_{cloud_provider.upper()}_{slug}", "Custom Checkov YAML Needed (CI/PR Gap)"
 
 
+def _tf_provider_prefix(cloud_provider: str) -> str:
+    cp = cloud_provider.upper()
+    if cp == "AWS":
+        return "aws"
+    if cp == "GCP":
+        return "google"
+    return "azurerm"
+
+
 def generate_checkov_custom_yaml(
     checkov_id: str,
     cloud_provider: str,
@@ -780,7 +1025,7 @@ def generate_checkov_custom_yaml(
     condition_fields: Set[str],
     category: str = "GENERAL_SECURITY",
 ) -> str:
-    res_list = sorted(resource_types) or [f"{'aws' if cloud_provider.upper() == 'AWS' else 'azurerm'}_resource"]
+    res_list = sorted(resource_types) or [f"{_tf_provider_prefix(cloud_provider)}_resource"]
     primary_attr = sorted(condition_fields)[0] if condition_fields else "encryption_enabled"
     clean_attr = primary_attr.split("/")[-1].replace("['", ".").replace("']", "")
     safe_title = policy_title.replace('"', "'")
@@ -836,7 +1081,7 @@ def generate_sentinel_skeleton_from_wiz(wiz: WizRuleRecord) -> str:
     native_type = sorted(wiz.target_native_types)[0] if wiz.target_native_types else "resource"
     tf_type = WIZ_NATIVE_TO_TERRAFORM_MAP.get(
         (wiz.cloud_provider.upper(), native_type.lower()),
-        f"{'aws' if wiz.cloud_provider.upper() == 'AWS' else 'azurerm'}_{native_type.lower()}",
+        f"{_tf_provider_prefix(wiz.cloud_provider)}_{native_type.lower()}",
     )
     rule_slug = re.sub(r"[^a-z0-9_]+", "_", wiz.name.lower()).strip("_")[:45]
     enf_level = "hard-mandatory" if wiz.severity in ("CRITICAL", "HIGH") else "soft-mandatory"
@@ -905,7 +1150,9 @@ def parse_policy_controls(raw_policies: List[Dict[str, Any]]) -> List[PolicyCont
 
         joined_res = " ".join(res_types).lower()
         if not cloud_provider:
-            if "aws_" in joined_res or "s3" in display_name.lower() or "ec2" in display_name.lower() or "rds" in display_name.lower():
+            if "google_" in joined_res or any(k in display_name.lower() for k in ("gcp", "google cloud", "gcs ", "gke", "cloud armor", "cloud sql")):
+                cloud_provider = "GCP"
+            elif "aws_" in joined_res or "s3" in display_name.lower() or "ec2" in display_name.lower() or "rds" in display_name.lower():
                 cloud_provider = "AWS"
             else:
                 cloud_provider = "AZURE"
@@ -956,7 +1203,12 @@ def parse_sentinel_directory(sentinel_dir: str) -> List[PolicyControlRecord]:
         with open(path, "r", encoding="utf-8", errors="replace") as f:
             content = f.read()
         tf_types = {m.lower() for m in TF_RESOURCE_REGEX.findall(content)}
-        cloud = "AWS" if any(t.startswith("aws_") for t in tf_types) or "aws" in fname.lower() else "AZURE"
+        if any(t.startswith("google_") for t in tf_types) or "gcp" in fname.lower() or "google" in fname.lower():
+            cloud = "GCP"
+        elif any(t.startswith("aws_") for t in tf_types) or "aws" in fname.lower():
+            cloud = "AWS"
+        else:
+            cloud = "AZURE"
         comments = re.findall(r"^\s*#\s*(.+)$", content, re.MULTILINE)
         title = comments[0] if comments else fname.replace("-", " ").replace("_", " ").title()
         desc = " ".join(comments[:3]) if comments else f"HashiCorp Sentinel policy {fname}"
@@ -1002,7 +1254,9 @@ def parse_wiz_rules(raw_rules: List[Dict[str, Any]], since_days: int = 1) -> Lis
 
         native_types = {str(t).lower() for t in (r.get("targetNativeTypes") or [])}
         if not cloud_provider:
-            if any(k in name.lower() or k in " ".join(native_types) for k in ("s3", "ec2", "iam", "rds", "kms", "ebs", "eks", "cloudtrail", "aws")):
+            if any(k in name.lower() or k in " ".join(native_types) for k in ("gcp", "gcs", "gke", "cloud armor", "cloud sql", "google", "bigquery")):
+                cloud_provider = "GCP"
+            elif any(k in name.lower() or k in " ".join(native_types) for k in ("s3", "ec2", "iam", "rds", "kms", "ebs", "eks", "cloudtrail", "aws")):
                 cloud_provider = "AWS"
             else:
                 cloud_provider = "AZURE"
@@ -1146,10 +1400,13 @@ def compute_similarity(
         else 0.0
     )
 
+    semantic_scale = float(weights.get("semantic_sensitivity", 1.0))
     composite = (
-        weights["name_jaccard"] * name_jaccard
-        + weights["name_sequence"] * name_seq
-        + weights["desc_jaccard"] * desc_jaccard
+        semantic_scale * (
+            weights["name_jaccard"] * name_jaccard
+            + weights["name_sequence"] * name_seq
+            + weights["desc_jaccard"] * desc_jaccard
+        )
         + weights["resource_type"] * res_score
         + control_boost
     )
@@ -1175,6 +1432,7 @@ def build_bidirectional_mappings(
 ) -> List[MappingResult]:
     results: List[MappingResult] = []
     matched_wiz_ids: Set[str] = set()
+    today_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     next_review_dt = (datetime.now(timezone.utc) + timedelta(days=reassessment_days)).strftime("%Y-%m-%d")
 
     for pol in policies:
@@ -1233,14 +1491,14 @@ def build_bidirectional_mappings(
                 approver = "Cloud Security Governance Board (Pending Periodic Reassessment)"
             elif "New CCR" in best_wiz.ccr_change_status or "Updated CCR" in best_wiz.ccr_change_status:
                 sdlc_stage = "Daily SDLC Review & Testing Queue"
-                exc_status = "Active Policy (Pending Bi-Weekly Sign-Off)"
-                exc_just = "N/A (Active Baseline Control under 14-day SDLC evaluation)"
+                exc_status = "Active Policy (Pending Daily Sign-Off)"
+                exc_just = "N/A (Active Baseline Control under 1-day Daily SDLC evaluation)"
                 approver = "Pending Policies Review (Policy Review Lead)"
             else:
                 sdlc_stage = "SDLC Approved & Implemented"
                 exc_status = "Active Policy (No Exception)"
                 exc_just = "N/A (Approved Active Baseline Control)"
-                approver = "Approved Baseline (Cloud Security Governance)"
+                approver = "Approved Baseline (Cloud Security Governance Board)"
 
             finding_val = f"Validated ({pol.cloud_provider} Env)" if best_score >= 0.65 else "Pending False-Positive Check"
             issue_cfg = (
@@ -1263,6 +1521,7 @@ def build_bidirectional_mappings(
                 prev_cov = f"Advisory Only ({pol.default_effect}) — Upgrade to hard-mandatory Sentinel"
                 ticket = f"Create Team Issue: Enforce hard-mandatory HashiCorp Sentinel ({pol.cloud_provider})"
 
+            created_dt = (best_wiz.created_at or best_wiz.updated_at or today_date)[:10]
             results.append(
                 MappingResult(
                     cloud_provider=pol.cloud_provider,
@@ -1271,6 +1530,7 @@ def build_bidirectional_mappings(
                     checkov_id=ckv_id,
                     checkov_status=ckv_status,
                     ccr_change_status=best_wiz.ccr_change_status,
+                    policy_created_at=created_dt,
                     wiz_updated_at=best_wiz.updated_at or "Baseline",
                     finding_validation_status=finding_val,
                     issue_generation_configured=issue_cfg,
@@ -1313,6 +1573,7 @@ def build_bidirectional_mappings(
                     checkov_id=ckv_id,
                     checkov_status=ckv_status,
                     ccr_change_status="Gap: Missing in Wiz",
+                    policy_created_at=today_date,
                     wiz_updated_at="N/A",
                     finding_validation_status=f"Relevant ({pol.cloud_provider} Custom Guardrail)",
                     issue_generation_configured="Not Configured (Requires Custom Wiz CCR)",
@@ -1373,14 +1634,15 @@ def build_bidirectional_mappings(
             if not wiz.enabled:
                 sdlc_stage = "Excluded (Documented Rule Exception)"
                 exc_status = "Excluded - Not Applicable to Cloud Architecture"
-                exc_just = f"Wiz rule ({wiz.short_id}) evaluated during bi-weekly review and excluded as not applicable to bank {wiz.cloud_provider} architecture."
+                exc_just = f"Wiz rule ({wiz.short_id}) evaluated during daily review and excluded as not applicable to {wiz.cloud_provider} architecture."
                 approver = "Approved Exception (Policies Review - Policy Review Lead)"
             else:
                 sdlc_stage = "Daily SDLC Review & Testing Queue"
                 exc_status = "Active Wiz Rule (Missing Sentinel Gate)"
-                exc_just = "Active bi-weekly Wiz rule; requires SDLC evaluation and HashiCorp Sentinel preventative deployment."
+                exc_just = "Active daily Wiz rule; requires SDLC evaluation and HashiCorp Sentinel preventative deployment."
                 approver = "Pending Policies Review (Policy Review Lead)"
 
+            wiz_created_dt = (wiz.created_at or wiz.updated_at or today_date)[:10]
             results.append(
                 MappingResult(
                     cloud_provider=wiz.cloud_provider,
@@ -1389,6 +1651,7 @@ def build_bidirectional_mappings(
                     checkov_id=ckv_id,
                     checkov_status=ckv_status,
                     ccr_change_status=wiz.ccr_change_status,
+                    policy_created_at=wiz_created_dt,
                     wiz_updated_at=wiz.updated_at or "Baseline",
                     finding_validation_status=(
                         "Excluded / Not Applicable (Exception)"
@@ -1435,6 +1698,168 @@ def build_bidirectional_mappings(
                 )
             )
 
+    populate_native_and_cross_cloud_comparison(results)
+    return results
+
+
+NATIVE_CROSS_CLOUD_CORRELATION: Dict[str, Dict[str, str]] = {
+    "StorageAccount-001": {
+        "native_cloud_engine": "Azure Policy",
+        "native_cloud_policy_id": "404c3081-a854-4457-ae30-26a93ef643f9",
+        "native_cloud_policy_name": "Secure transfer to storage accounts should be enabled",
+        "cross_cloud_provider": "AWS",
+        "cross_cloud_native_engine": "AWS Config",
+        "cross_cloud_native_id": "s3-bucket-ssl-requests-only",
+        "cross_cloud_wiz_id": "S3Bucket-009",
+        "cross_cloud_policy_name": "S3 buckets should enforce SSL/TLS requests only",
+    },
+    "S3Bucket-004": {
+        "native_cloud_engine": "AWS Config / SCP",
+        "native_cloud_policy_id": "s3-account-level-public-access-blocks",
+        "native_cloud_policy_name": "S3 Account & Bucket Public Access Block Enabled",
+        "cross_cloud_provider": "AZURE",
+        "cross_cloud_native_engine": "Azure Policy",
+        "cross_cloud_native_id": "4fa4b6c0-31ca-4c0d-b10d-24b96f62a751",
+        "cross_cloud_wiz_id": "StorageAccount-005",
+        "cross_cloud_policy_name": "Storage accounts should disallow public blob access",
+    },
+    "RDS-011": {
+        "native_cloud_engine": "AWS Config",
+        "native_cloud_policy_id": "rds-storage-encrypted",
+        "native_cloud_policy_name": "RDS DB Instance Storage Encryption Enabled (KMS CMK)",
+        "cross_cloud_provider": "AZURE",
+        "cross_cloud_native_engine": "Azure Policy",
+        "cross_cloud_native_id": "17k78e20-9358-41c9-923c-fb736d382a12",
+        "cross_cloud_wiz_id": "SQLDatabase-002",
+        "cross_cloud_policy_name": "Azure SQL database should have Transparent Data Encryption (TDE) enabled",
+    },
+    "fin-sentinel-aws-mandatory-cost-tags": {
+        "native_cloud_engine": "AWS Config / SCP",
+        "native_cloud_policy_id": "required-tags (SCP-Tag-Policy)",
+        "native_cloud_policy_name": "Required Enterprise CostCenter, DataClassification & AppID Tags",
+        "cross_cloud_provider": "AZURE",
+        "cross_cloud_native_engine": "Azure Policy",
+        "cross_cloud_native_id": "871b6d14-10aa-478d-b590-94f262ecfa99",
+        "cross_cloud_wiz_id": "Custom OPA Rego",
+        "cross_cloud_policy_name": "Require Enterprise CostCenter, GLCode & DataClassification tags on Azure resources",
+    },
+    "StorageAccount-005": {
+        "native_cloud_engine": "Azure Policy",
+        "native_cloud_policy_id": "4fa4b6c0-31ca-4c0d-b10d-24b96f62a751",
+        "native_cloud_policy_name": "Storage account public access should be disallowed",
+        "cross_cloud_provider": "AWS",
+        "cross_cloud_native_engine": "AWS Config",
+        "cross_cloud_native_id": "s3-bucket-public-read-prohibited",
+        "cross_cloud_wiz_id": "S3Bucket-004",
+        "cross_cloud_policy_name": "S3 bucket should block public access",
+    },
+    "KeyVault-003": {
+        "native_cloud_engine": "Azure Policy",
+        "native_cloud_policy_id": "0b60c0b2-2dc2-4e1c-b5c9-abbed971de53",
+        "native_cloud_policy_name": "Key vaults should have deletion protection enabled",
+        "cross_cloud_provider": "AWS",
+        "cross_cloud_native_engine": "AWS Config",
+        "cross_cloud_native_id": "kms-cmk-not-scheduled-for-deletion",
+        "cross_cloud_wiz_id": "KMSKey-004",
+        "cross_cloud_policy_name": "AWS KMS CMKs should enforce deletion waiting window & prevent deletion",
+    },
+    "KMSKey-001": {
+        "native_cloud_engine": "AWS Config",
+        "native_cloud_policy_id": "cmk-backing-key-rotation-enabled",
+        "native_cloud_policy_name": "AWS KMS Customer Managed Key Automatic Rotation Enabled",
+        "cross_cloud_provider": "AZURE",
+        "cross_cloud_native_engine": "Azure Policy",
+        "cross_cloud_native_id": "d8cf8476-a2ec-4916-896e-992351803c44",
+        "cross_cloud_wiz_id": "KeyVault-012",
+        "cross_cloud_policy_name": "Key Vault keys should have an automatic rotation policy",
+    },
+    "GCSBucket-001": {
+        "native_cloud_engine": "GCP Org Policy",
+        "native_cloud_policy_id": "constraints/storage.publicAccessPrevention",
+        "native_cloud_policy_name": "Enforce Public Access Prevention & Uniform Bucket-Level Access on GCS",
+        "cross_cloud_provider": "AWS",
+        "cross_cloud_native_engine": "AWS Config / SCP",
+        "cross_cloud_native_id": "s3-account-level-public-access-blocks",
+        "cross_cloud_wiz_id": "S3Bucket-004",
+        "cross_cloud_policy_name": "S3 bucket should block public access (Azure: StorageAccount-005)",
+    },
+    "CloudArmor-001": {
+        "native_cloud_engine": "GCP Cloud Armor",
+        "native_cloud_policy_id": "compute.securityPolicies.owasp-waf-ddos",
+        "native_cloud_policy_name": "Google Cloud Armor WAF & Adaptive DDoS Security Policy Enforced",
+        "cross_cloud_provider": "AWS",
+        "cross_cloud_native_engine": "AWS WAF / Config",
+        "cross_cloud_native_id": "wafv2-logging-enabled / alb-waf-enabled",
+        "cross_cloud_wiz_id": "WAF-002",
+        "cross_cloud_policy_name": "AWS WAFv2 / Azure Front Door WAF policy attached to external load balancers",
+    },
+    "GKE-005": {
+        "native_cloud_engine": "GCP Org Policy / SCC",
+        "native_cloud_policy_id": "constraints/container.managed.privateCluster",
+        "native_cloud_policy_name": "GKE Clusters Must Enforce Private Nodes & Master Authorized Networks",
+        "cross_cloud_provider": "AWS",
+        "cross_cloud_native_engine": "AWS Config",
+        "cross_cloud_native_id": "eks-endpoint-no-public-access",
+        "cross_cloud_wiz_id": "EKS-007",
+        "cross_cloud_policy_name": "Amazon EKS / Azure AKS control plane public endpoint disabled",
+    },
+    "CloudSQL-003": {
+        "native_cloud_engine": "GCP Org Policy / SCC",
+        "native_cloud_policy_id": "constraints/sql.restrictPublicIp",
+        "native_cloud_policy_name": "Cloud SQL Instances Enforce SSL/TLS, Private IP & CMEK Encryption",
+        "cross_cloud_provider": "AZURE",
+        "cross_cloud_native_engine": "Azure Policy",
+        "cross_cloud_native_id": "17k78e20-9358-41c9-923c-fb736d382a12",
+        "cross_cloud_wiz_id": "SQLDatabase-002",
+        "cross_cloud_policy_name": "Azure SQL TDE & AWS RDS KMS CMK Encryption Enabled",
+    },
+    "CloudKMS-001": {
+        "native_cloud_engine": "GCP Org Policy / SCC",
+        "native_cloud_policy_id": "constraints/cloudkms.minimumRotationPeriod",
+        "native_cloud_policy_name": "Google Cloud KMS Crypto Keys Automatic <=90-Day Rotation",
+        "cross_cloud_provider": "AWS",
+        "cross_cloud_native_engine": "AWS Config",
+        "cross_cloud_native_id": "cmk-backing-key-rotation-enabled",
+        "cross_cloud_wiz_id": "KMSKey-001",
+        "cross_cloud_policy_name": "AWS KMS & Azure Key Vault automatic key rotation enabled",
+    },
+}
+
+
+def populate_native_and_cross_cloud_comparison(results: List[MappingResult]) -> List[MappingResult]:
+    """Attaches pertinent native cloud policy metadata and counterpart cross-cloud correlation."""
+    def _native_engine_for(cloud_name: str) -> str:
+        if cloud_name == "AWS":
+            return "AWS Config / SCP"
+        if cloud_name == "GCP":
+            return "GCP Org Policy / Cloud Armor"
+        return "Azure Policy"
+
+    for r in results:
+        cloud = (r.cloud_provider or "AZURE").upper()
+        other_cloud = "AZURE" if cloud == "AWS" else "AWS"
+        match = (
+            NATIVE_CROSS_CLOUD_CORRELATION.get(r.wiz_short_id)
+            or NATIVE_CROSS_CLOUD_CORRELATION.get(r.azure_policy_guid)
+        )
+        if match:
+            r.native_cloud_engine = match["native_cloud_engine"]
+            r.native_cloud_policy_id = match["native_cloud_policy_id"]
+            r.native_cloud_policy_name = match["native_cloud_policy_name"]
+            r.cross_cloud_provider = match["cross_cloud_provider"]
+            r.cross_cloud_native_engine = match["cross_cloud_native_engine"]
+            r.cross_cloud_native_id = match["cross_cloud_native_id"]
+            r.cross_cloud_wiz_id = match["cross_cloud_wiz_id"]
+            r.cross_cloud_policy_name = match["cross_cloud_policy_name"]
+        else:
+            r.native_cloud_engine = _native_engine_for(cloud)
+            r.native_cloud_policy_id = r.azure_policy_guid or "native-policy-unmapped"
+            r.native_cloud_policy_name = re.sub(r"^\[Missing HashiCorp Sentinel\]\s*", "", r.azure_policy_name or r.wiz_rule_name)
+            r.cross_cloud_provider = other_cloud
+            r.cross_cloud_native_engine = _native_engine_for(other_cloud)
+            r.cross_cloud_native_id = f"{other_cloud.lower()}-equivalent-review"
+            r.cross_cloud_wiz_id = f"Wiz {other_cloud} Crosswalk"
+            r.cross_cloud_policy_name = f"{other_cloud} equivalent control ({r.azure_category or 'Security'})"
     return results
 
 
@@ -1452,10 +1877,13 @@ def apply_baseline_diff_and_expiration_check(
       2. Detects Rule/Framework Drift if Wiz severity, rule name, or framework controls changed since baseline.
       3. Automatically flags Expired Exceptions if next_periodic_review_date <= today.
     """
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     baseline_by_key: Dict[str, Dict[str, Any]] = {}
+    has_baseline = False
 
     if baseline_json_path and os.path.exists(baseline_json_path):
+        has_baseline = True
         with open(baseline_json_path, "r", encoding="utf-8") as bf:
             b_data = json.load(bf)
             rows = b_data.get("mappings", b_data) if isinstance(b_data, dict) else b_data
@@ -1465,6 +1893,13 @@ def apply_baseline_diff_and_expiration_check(
         logger.info("Loaded %d baseline audit records from %s for drift & expiration check.", len(baseline_by_key), baseline_json_path)
 
     for res in current_results:
+        # Derive baseline-independent policy lifecycle metadata first
+        res.is_new_policy = "New CCR" in (res.ccr_change_status or "")
+        if res.wiz_updated_at and res.wiz_updated_at not in ("N/A", "Baseline"):
+            res.last_policy_update_at = res.wiz_updated_at
+        else:
+            res.last_policy_update_at = f"{res.policy_created_at or today_str}T00:00:00Z"
+
         key = f"{res.cloud_provider}:{res.azure_policy_guid}:{res.wiz_short_id}"
         prev = baseline_by_key.get(key)
         if prev:
@@ -1476,6 +1911,7 @@ def apply_baseline_diff_and_expiration_check(
             if prev_controls != res.shared_controls or prev_sev != res.wiz_severity or (res.wiz_updated_at != prev_updated and res.wiz_updated_at != "Baseline"):
                 res.ccr_change_status = "Drift Detected (Rule/Framework Updated)"
                 res.sdlc_governance_stage = "Daily SDLC Re-Evaluation Required (Drift)"
+                res.last_policy_update_at = res.wiz_updated_at if res.wiz_updated_at not in ("N/A", "Baseline") else now_iso
             else:
                 # Carry forward previous approved SDLC state, owner, justification, and review date
                 res.sdlc_governance_stage = str(prev.get("sdlc_governance_stage") or res.sdlc_governance_stage)
@@ -1483,6 +1919,12 @@ def apply_baseline_diff_and_expiration_check(
                 res.exception_justification = str(prev.get("exception_justification") or res.exception_justification)
                 res.approver_signoff = str(prev.get("approver_signoff") or res.approver_signoff)
                 res.next_periodic_review_date = str(prev.get("next_periodic_review_date") or res.next_periodic_review_date)
+                if prev.get("last_policy_update_at"):
+                    res.last_policy_update_at = str(prev["last_policy_update_at"])
+        elif has_baseline:
+            # Newly detected policy that did not exist in the prior baseline snapshot
+            res.is_new_policy = True
+            res.last_policy_update_at = res.wiz_updated_at if res.wiz_updated_at not in ("N/A", "Baseline") else now_iso
 
         # Check if periodic reassessment date has expired
         if res.next_periodic_review_date and res.next_periodic_review_date <= today_str:
@@ -1519,9 +1961,10 @@ def export_interactive_html_report(results: List[MappingResult], html_path: str)
     <div class="bg-slate-900 border border-slate-800 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
       <input id="q" type="text" placeholder="Search policy, CKV ID, Wiz ID, resource, owner..." class="sm:col-span-2 bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
       <select id="cloud" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
-        <option value="ALL">All Clouds (AWS + Azure)</option>
+        <option value="ALL">All Clouds (AWS + Azure + GCP)</option>
         <option value="AWS">AWS Only</option>
         <option value="AZURE">Azure Only</option>
+        <option value="GCP">GCP Only</option>
       </select>
       <select id="gap" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs text-white">
         <option value="ALL">All Gap &amp; SDLC States</option>
@@ -1536,12 +1979,11 @@ def export_interactive_html_report(results: List[MappingResult], html_path: str)
       <table class="w-full text-left text-xs">
         <thead class="bg-slate-950 text-slate-400 uppercase text-[11px] border-b border-slate-800">
           <tr>
-            <th class="p-3">Cloud / Checkov / Sentinel Policy</th>
-            <th class="p-3">Gap Direction &amp; Enforcement</th>
-            <th class="p-3">Mapped Wiz CCR &amp; Graph Status</th>
-            <th class="p-3">Tier &amp; Score</th>
+            <th class="p-3">Tier &amp; Action</th>
+            <th class="p-3">Wiz CCR · Primary Enforcer (L3)</th>
+            <th class="p-3">Native Cloud Policy &amp; Cross-Cloud Parity</th>
+            <th class="p-3">IaC Gates · Checkov L1 ⇄ Sentinel L2</th>
             <th class="p-3">SDLC Governance &amp; Next Review</th>
-            <th class="p-3 text-right">Policy Code</th>
           </tr>
         </thead>
         <tbody id="tbody" class="divide-y divide-slate-800"></tbody>
@@ -1574,40 +2016,91 @@ function render() {{
     <div class="bg-slate-900 border border-rose-500/30 rounded-xl p-3.5"><div class="text-xs text-rose-300">Sentinel → Wiz Gaps</div><div class="text-xl font-bold text-rose-400 mt-0.5">${{sentGap}}</div></div>
   `;
 
-  document.getElementById('tbody').innerHTML = filtered.map((r, i) => `
-    <tr class="hover:bg-slate-800/50">
-      <td class="p-3">
-        <div class="flex items-center gap-1.5 mb-1">
-          <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${{r.cloud_provider === 'AWS' ? 'bg-amber-500/20 text-amber-300' : 'bg-blue-500/20 text-blue-300'}}">${{r.cloud_provider}}</span>
-          <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-cyan-500/15 text-cyan-300">L1: ${{r.checkov_id}}</span>
+  document.getElementById('tbody').innerHTML = filtered.map((r, i) => {{
+    const tierCls = (r.mapping_tier || '').startsWith('Tier 1')
+      ? 'bg-emerald-500/15 border-l-4 border-emerald-400 text-emerald-300'
+      : (r.mapping_tier || '').startsWith('Tier 2')
+        ? 'bg-cyan-500/15 border-l-4 border-cyan-400 text-cyan-300'
+        : (r.mapping_tier || '').startsWith('Tier 3')
+          ? 'bg-indigo-500/15 border-l-4 border-indigo-400 text-indigo-300'
+          : (r.gap_direction || '').includes('Wiz -> Sentinel')
+            ? 'bg-amber-500/15 border-l-4 border-amber-400 text-amber-300'
+            : 'bg-rose-500/15 border-l-4 border-rose-400 text-rose-300';
+    const isWizMissing = !r.wiz_short_id || r.wiz_short_id === 'UNMAPPED' || (r.gap_direction || '').includes('Sentinel -> Wiz');
+    const isSentMissing = (r.gap_direction || '').includes('Wiz -> Sentinel') || r.azure_policy_type === 'Missing-Sentinel';
+    const isWizIssueGap = !isWizMissing && (String(r.issue_generation_configured || '').includes('Action Needed') || String(r.finding_validation_status || '').includes('Configure'));
+    const wizCellCls = isWizMissing
+      ? 'bg-rose-500/10 border-l-2 border-rose-400/70'
+      : isWizIssueGap
+        ? 'bg-amber-500/10 border-l-2 border-amber-400/70'
+        : 'bg-indigo-500/10 border-l-2 border-indigo-400/70';
+    const newBadge = r.is_new_policy
+      ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-500 text-white">NEW POLICY</span>'
+      : ((r.ccr_change_status || '').includes('Updated') ? '<span class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/20 text-amber-300">UPDATED</span>' : '<span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300">BASELINE</span>');
+    const pCloudBadge = r.cloud_provider === 'AWS' ? 'bg-amber-500/20 text-amber-300' : (r.cloud_provider === 'GCP' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-blue-500/20 text-blue-300');
+    const cCloudBadge = r.cross_cloud_provider === 'AWS' ? 'bg-amber-500/20 text-amber-300' : (r.cross_cloud_provider === 'GCP' ? 'bg-emerald-500/20 text-emerald-300' : 'bg-blue-500/20 text-blue-300');
+    const createdStr = r.policy_created_at || 'N/A';
+    const updatedStr = r.last_policy_update_at || r.wiz_updated_at || 'N/A';
+    return `
+    <tr class="hover:bg-slate-800/50 align-top">
+      <td class="p-3 ${{tierCls}}">
+        <div class="font-bold">${{r.mapping_tier}}</div>
+        <div class="font-mono text-white text-[11px] mt-0.5">${{Math.round((r.confidence_score || 0) * 100)}}% Match</div>
+        ${{r.mapping_pinned ? '<div class="mt-1 inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-900 text-emerald-300 border border-emerald-500/40">SME Pinned</div>' : ''}}
+        <div class="mt-2.5">
+          <button onclick="document.getElementById('code-'+${{i}}).classList.toggle('hidden')" class="w-full px-2.5 py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-semibold shadow-sm">Inspect Rule →</button>
         </div>
+      </td>
+      <td class="p-3 ${{wizCellCls}}">
+        <div class="font-semibold text-white">${{r.wiz_rule_name}}</div>
+        <div class="flex flex-wrap items-center gap-1.5 mt-1">
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${{pCloudBadge}}">${{r.cloud_provider}}</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-900/80 text-indigo-300 border border-indigo-500/30">${{r.wiz_short_id}}</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-900/80 text-white">${{r.wiz_severity}}</span>
+          ${{!isWizMissing ? newBadge : ''}}
+        </div>
+        <div class="text-[10px] text-slate-300 mt-1">${{r.security_graph_status}}</div>
+        <div class="mt-1.5 pt-1.5 border-t border-slate-800/80 font-mono text-[10px] text-slate-300">
+          <div><span class="font-sans text-slate-400">Created:</span> ${{isWizMissing ? 'Not Deployed (Rego Gap)' : createdStr}}</div>
+          <div class="text-white"><span class="font-sans text-slate-400">Updated:</span> ${{isWizMissing ? 'Pending Custom Rego' : updatedStr}}</div>
+        </div>
+      </td>
+      <td class="p-3">
+        <div class="font-semibold text-white">${{r.native_cloud_policy_name || r.azure_policy_name}}</div>
+        <div class="mt-1"><span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${{pCloudBadge}}">${{r.cloud_provider}} · ${{r.native_cloud_engine || 'Native Policy'}}</span></div>
+        <div class="text-[10px] font-mono text-slate-400 mt-0.5">${{r.native_cloud_policy_id || ''}}</div>
+        <div class="mt-1 font-mono text-[10px] text-slate-300">Created: ${{createdStr}} · Updated: ${{updatedStr}}</div>
+        <div class="mt-2 p-2 rounded bg-slate-950/70 border border-slate-800">
+          <div class="font-semibold text-slate-100">${{r.cross_cloud_policy_name || ''}}</div>
+          <div class="flex flex-wrap items-center gap-1 mt-1">
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${{cCloudBadge}}">${{r.cross_cloud_provider || ''}} · ⇄ Correlated</span>
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-900 text-slate-200 border border-slate-700">Wiz: ${{r.cross_cloud_wiz_id || ''}}</span>
+          </div>
+          <div class="text-[10px] font-mono text-slate-400 mt-0.5">${{r.cross_cloud_native_engine || ''}}: ${{r.cross_cloud_native_id || ''}}</div>
+          <div class="text-[10px] font-mono text-slate-400 mt-0.5">Created: ${{createdStr}} · Updated: ${{updatedStr}}</div>
+        </div>
+      </td>
+      <td class="p-3">
         <div class="font-semibold text-white">${{r.azure_policy_name}}</div>
-        <div class="text-[11px] font-mono text-slate-400">${{r.azure_policy_guid}} · ${{r.azure_resource_types}}</div>
-      </td>
-      <td class="p-3">
-        <div class="font-medium text-slate-200">${{r.gap_direction}}</div>
-        <div class="text-[11px] text-slate-400 mt-0.5">Effect: ${{r.azure_default_effect}}</div>
-      </td>
-      <td class="p-3">
-        <div class="font-medium text-white">${{r.wiz_rule_name}}</div>
-        <div class="text-[11px] font-mono text-indigo-400">${{r.wiz_short_id}} (${{r.wiz_severity}}) · ${{r.ccr_change_status}}</div>
-        <div class="text-[10px] text-slate-400 mt-0.5">${{r.security_graph_status}}</div>
-      </td>
-      <td class="p-3">
-        <div class="font-semibold text-slate-200">${{r.mapping_tier}}</div>
-        <div class="font-mono text-emerald-400 text-[11px]">${{Math.round((r.confidence_score || 0) * 100)}}%</div>
+        <div class="flex flex-wrap items-center gap-1.5 mt-1">
+          <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-cyan-500/15 text-cyan-300">L1: ${{r.checkov_id}}</span>
+          <span class="text-[10px] text-slate-400">L2: ${{r.azure_default_effect}}</span>
+          ${{!isSentMissing && isWizMissing ? newBadge : ''}}
+        </div>
+        <div class="text-[11px] font-mono text-slate-400 mt-0.5">${{r.azure_policy_guid}} · ${{r.gap_direction}}</div>
+        <div class="mt-1.5 pt-1.5 border-t border-slate-800/80 font-mono text-[10px] text-slate-300">
+          <div><span class="font-sans text-slate-400">Created:</span> ${{isSentMissing ? 'Missing (Draft Ready)' : createdStr}}</div>
+          <div class="text-white"><span class="font-sans text-slate-400">Updated:</span> ${{isSentMissing ? 'Pending Sentinel PR' : updatedStr}}</div>
+        </div>
       </td>
       <td class="p-3">
         <div class="font-semibold text-amber-300">${{r.sdlc_governance_stage || r.sdlc_exception_status || r.review_status}}</div>
         <div class="text-[11px] text-slate-400">Owner: ${{r.approver_signoff || r.sdlc_approver || 'Cloud Security'}}</div>
         <div class="text-[10px] font-mono text-indigo-300">Next Review: ${{r.next_periodic_review_date || '90d'}}</div>
       </td>
-      <td class="p-3 text-right">
-        <button onclick="document.getElementById('code-'+${{i}}).classList.toggle('hidden')" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-indigo-600 text-slate-200 text-[11px] border border-slate-700">View Code</button>
-      </td>
     </tr>
     <tr id="code-${{i}}" class="hidden bg-slate-950/90">
-      <td colspan="6" class="p-4">
+      <td colspan="5" class="p-4">
         <div class="grid grid-cols-1 md:grid-cols-3 gap-3 text-[11px] font-mono">
           <div><div class="text-cyan-300 font-sans font-semibold mb-1">Layer 1: Checkov (.yaml)</div><pre class="bg-slate-900 p-2.5 rounded border border-slate-800 overflow-x-auto text-cyan-200">${{r.generated_checkov_yaml || 'N/A'}}</pre></div>
           <div><div class="text-amber-300 font-sans font-semibold mb-1">Layer 2: HashiCorp Sentinel (.sentinel)</div><pre class="bg-slate-900 p-2.5 rounded border border-slate-800 overflow-x-auto text-amber-200">${{r.generated_sentinel_skeleton || 'Active in Sentinel'}}</pre></div>
@@ -1615,13 +2108,16 @@ function render() {{
         </div>
       </td>
     </tr>
-  `).join('');
+  `; }}).join('');
 }}
 ['q', 'cloud', 'gap'].forEach(id => document.getElementById(id).addEventListener('input', render));
 render();
 </script>
 </body>
 </html>"""
+    html_parent = os.path.dirname(html_path)
+    if html_parent:
+        os.makedirs(html_parent, exist_ok=True)
     with open(html_path, "w", encoding="utf-8") as f:
         f.write(html_doc)
     logger.info("Saved standalone interactive HTML mapping report to %s", html_path)
@@ -1634,7 +2130,21 @@ def write_outputs(
     html_path: Optional[str] = None,
 ) -> None:
     fieldnames = [
+        "mapping_tier",
+        "confidence_score",
+        "mapping_pinned",
+        "is_new_policy",
+        "policy_created_at",
+        "last_policy_update_at",
         "cloud_provider",
+        "native_cloud_engine",
+        "native_cloud_policy_id",
+        "native_cloud_policy_name",
+        "cross_cloud_provider",
+        "cross_cloud_native_engine",
+        "cross_cloud_native_id",
+        "cross_cloud_wiz_id",
+        "cross_cloud_policy_name",
         "source_engine",
         "gap_direction",
         "checkov_id",
@@ -1646,6 +2156,8 @@ def write_outputs(
         "exception_justification",
         "approver_signoff",
         "next_periodic_review_date",
+        "reassessment_sla_status",
+        "days_until_reassessment",
         "finding_validation_status",
         "issue_generation_configured",
         "security_graph_status",
@@ -1663,8 +2175,6 @@ def write_outputs(
         "wiz_rule_name",
         "wiz_severity",
         "wiz_native_types",
-        "mapping_tier",
-        "confidence_score",
         "shared_controls",
         "review_status",
         "mapping_rationale",
@@ -1672,6 +2182,9 @@ def write_outputs(
         "generated_sentinel_skeleton",
         "generated_rego_skeleton",
     ]
+    csv_parent = os.path.dirname(csv_path)
+    if csv_parent:
+        os.makedirs(csv_parent, exist_ok=True)
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
@@ -1680,6 +2193,9 @@ def write_outputs(
     logger.info("Saved Daily SDLC & 3-Layer CSV report (%d rows) to %s", len(results), csv_path)
 
     if json_path:
+        json_parent = os.path.dirname(json_path)
+        if json_parent:
+            os.makedirs(json_parent, exist_ok=True)
         payload = {
             "schema_version": SCHEMA_VERSION,
             "audit_observation": "Noncompliance with SDLC Practices for Automated Cloud Security Policy Deployments",
@@ -1696,6 +2212,12 @@ def write_outputs(
 
 
 def get_demo_datasets() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    now_utc = datetime.now(timezone.utc)
+    today_iso = now_utc.strftime("%Y-%m-%d")
+    yesterday_iso = (now_utc - timedelta(days=1)).strftime("%Y-%m-%d")
+    created_az_iso = (now_utc - timedelta(days=185)).strftime("%Y-%m-%d")
+    created_aws_iso = (now_utc - timedelta(days=210)).strftime("%Y-%m-%d")
+
     sample_policies = [
         {
             "name": "sentinel-azurerm-storage-https-only",
@@ -1736,6 +2258,19 @@ def get_demo_datasets() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
             "conditionFields": ["tags.CostCenter", "tags.DataClassification"],
             "complianceControls": ["CCM GRC-01", "FFIEC Asset Governance"],
         },
+        {
+            "name": "sentinel-gcp-gcs-public-access-prevention",
+            "cloudProvider": "GCP",
+            "sourceEngine": "HashiCorp Sentinel",
+            "displayName": "Enforce Public Access Prevention and Uniform Bucket-Level Access on GCS Buckets",
+            "description": "HashiCorp Sentinel policy verifying public_access_prevention = enforced and uniform_bucket_level_access = true on google_storage_bucket. [CCM DSP-17, CIS GCP 5.1, PCI-DSS 1.2.1]",
+            "category": "Storage",
+            "policyType": "Sentinel-IaC",
+            "enforcementLevel": "hard-mandatory",
+            "resourceTypes": ["google_storage_bucket"],
+            "conditionFields": ["public_access_prevention", "uniform_bucket_level_access"],
+            "checkovId": "CKV_GCP_29",
+        },
     ]
 
     sample_wiz = [
@@ -1747,7 +2282,8 @@ def get_demo_datasets() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
             "description": "Storage accounts should be configured to accept requests from secure connections only (supportsHttpsTrafficOnly).",
             "severity": "HIGH",
             "enabled": True,
-            "updatedAt": "2026-10-24T14:20:00Z",
+            "createdAt": f"{created_az_iso}T09:00:00Z",
+            "updatedAt": f"{today_iso}T06:15:00Z",
             "ccrChangeStatus": "Updated CCR (24h Daily)",
             "issueGenerationEnabled": True,
             "linkedSecurityGraphControls": 2,
@@ -1770,7 +2306,8 @@ def get_demo_datasets() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
             "description": "Ensure AWS S3 buckets restrict public access via block_public_acls and block_public_policy.",
             "severity": "CRITICAL",
             "enabled": True,
-            "updatedAt": "2026-10-20T11:00:00Z",
+            "createdAt": f"{created_aws_iso}T14:30:00Z",
+            "updatedAt": f"{yesterday_iso}T11:00:00Z",
             "ccrChangeStatus": "Updated CCR (24h Daily)",
             "issueGenerationEnabled": True,
             "linkedSecurityGraphControls": 3,
@@ -1793,7 +2330,8 @@ def get_demo_datasets() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
             "description": "AWS RDS database instances must have storage_encrypted enabled using a customer-managed KMS key. [CCM CEK-04, NIST SP 800-53 SC-28, PCI-DSS 3.5]",
             "severity": "HIGH",
             "enabled": False,
-            "updatedAt": "2026-10-25T09:30:00Z",
+            "createdAt": f"{today_iso}T05:30:00Z",
+            "updatedAt": f"{today_iso}T05:30:00Z",
             "ccrChangeStatus": "New CCR (24h Daily)",
             "issueGenerationEnabled": False,
             "linkedSecurityGraphControls": 2,
@@ -1808,39 +2346,379 @@ def get_demo_datasets() -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
                 }
             ],
         },
+        {
+            "id": "wc-gcp-401",
+            "shortId": "GCSBucket-001",
+            "cloudProvider": "GCP",
+            "name": "GCS bucket should enforce public access prevention and uniform bucket-level access",
+            "description": "Ensure Google Cloud Storage buckets enable uniform_bucket_level_access and public_access_prevention.",
+            "severity": "CRITICAL",
+            "enabled": True,
+            "createdAt": f"{created_az_iso}T11:00:00Z",
+            "updatedAt": f"{today_iso}T06:00:00Z",
+            "ccrChangeStatus": "Updated CCR (24h Daily)",
+            "issueGenerationEnabled": True,
+            "linkedSecurityGraphControls": 2,
+            "failingFindingsCount": 2,
+            "passFindingsCount": 265,
+            "targetNativeTypes": ["gcsbucket"],
+            "securitySubCategories": [
+                {
+                    "id": "wsct-gcp-501",
+                    "title": "CCM DSP-17 / CIS GCP 5.1 Ensure GCS buckets are not publicly accessible",
+                    "category": {"name": "Cloud Storage", "framework": {"name": "CIS GCP"}},
+                }
+            ],
+        },
+        {
+            "id": "wc-gcp-409",
+            "shortId": "CloudArmor-001",
+            "cloudProvider": "GCP",
+            "name": "External HTTP(S) Load Balancer backend should attach a Cloud Armor security policy",
+            "description": "Google Cloud Armor WAF & Adaptive DDoS security policy should be enforced on internet-facing backends. [CCM IVS-03, PCI-DSS 6.4]",
+            "severity": "HIGH",
+            "enabled": True,
+            "createdAt": f"{today_iso}T04:50:00Z",
+            "updatedAt": f"{today_iso}T04:50:00Z",
+            "ccrChangeStatus": "New CCR (24h Daily)",
+            "issueGenerationEnabled": True,
+            "linkedSecurityGraphControls": 1,
+            "failingFindingsCount": 3,
+            "passFindingsCount": 44,
+            "targetNativeTypes": ["cloudarmor"],
+            "securitySubCategories": [
+                {
+                    "id": "wsct-gcp-509",
+                    "title": "CCM IVS-03 / PCI-DSS 6.4 Protect public-facing web applications with WAF",
+                    "category": {"name": "Cloud Armor", "framework": {"name": "PCI-DSS"}},
+                }
+            ],
+        },
     ]
     return sample_policies, sample_wiz
 
 
+# =====================================================================
+# v8.0 AUTOMATED GITOPS GOVERNANCE: PINNING, EXCEPTIONS, SCAFFOLDING,
+# METRICS TREND, DELTA DIGEST & SHA-256 AUDIT EVIDENCE MANIFEST
+# =====================================================================
+
+def apply_verified_mappings_and_exceptions(
+    results: List[MappingResult],
+    verified_mappings_path: Optional[str] = None,
+    exceptions_registry_path: Optional[str] = None,
+) -> List[MappingResult]:
+    """
+    Merges human-owned GitOps registries into machine-generated mappings:
+      1. Applies SME-pinned 1:1:1 mappings from config/verified_mappings.json (confidence = 1.00).
+      2. Applies documented exceptions, justifications, approver roles, tickets & 90-day review dates
+         from data/exceptions_registry.json.
+      3. Calculates 90-day Reassessment SLA countdown & escalation tier (T-14d, T-7d, T-0 EXPIRED).
+    """
+    verified_lookup: Dict[Tuple[str, str], Dict[str, Any]] = {}
+    if verified_mappings_path and os.path.isfile(verified_mappings_path):
+        with open(verified_mappings_path, "r", encoding="utf-8") as vf:
+            v_data = json.load(vf)
+            for item in v_data.get("verified_mappings", []):
+                k = (str(item.get("cloud_provider", "")).upper(), str(item.get("policy_guid", "")).lower())
+                verified_lookup[k] = item
+        logger.info("Loaded %d SME-pinned 1:1:1 mappings from %s", len(verified_lookup), verified_mappings_path)
+
+    exceptions_by_key: Dict[str, Dict[str, Any]] = {}
+    if exceptions_registry_path and os.path.isfile(exceptions_registry_path):
+        with open(exceptions_registry_path, "r", encoding="utf-8") as ef:
+            e_data = json.load(ef)
+            for exc in e_data.get("exceptions", []):
+                k = str(exc.get("key") or f"{exc.get('cloud_provider', '')}:{exc.get('policy_guid', '')}:{exc.get('wiz_short_id', '')}")
+                exceptions_by_key[k] = exc
+        logger.info("Loaded %d Git-governed SDLC exceptions from %s", len(exceptions_by_key), exceptions_registry_path)
+
+    today_dt = datetime.now(timezone.utc).date()
+
+    for res in results:
+        v_key = (res.cloud_provider.upper(), res.azure_policy_guid.lower())
+        pinned = verified_lookup.get(v_key)
+        if pinned and (not pinned.get("wiz_short_id") or str(pinned.get("wiz_short_id")).lower() == res.wiz_short_id.lower()):
+            res.mapping_pinned = True
+            res.confidence_score = 1.0
+            res.mapping_tier = "Tier 1: Exact Native ID (SME Pinned)"
+            res.review_status = "SME Pinned (1:1:1)"
+            if pinned.get("checkov_id"):
+                res.checkov_id = str(pinned["checkov_id"])
+            if pinned.get("notes"):
+                res.mapping_rationale = f"SME Pinned ({pinned.get('verified_by', 'Cloud Security Governance Board')}): {pinned['notes']}"
+
+        e_key = f"{res.cloud_provider}:{res.azure_policy_guid}:{res.wiz_short_id}"
+        exc = exceptions_by_key.get(e_key)
+        if exc:
+            res.sdlc_governance_stage = str(exc.get("sdlc_governance_stage") or res.sdlc_governance_stage)
+            res.rule_exception_status = str(exc.get("rule_exception_status") or res.rule_exception_status)
+            res.exception_justification = str(exc.get("exception_justification") or res.exception_justification)
+            res.approver_signoff = str(exc.get("approver_signoff") or res.approver_signoff)
+            if exc.get("team_action_ticket"):
+                res.team_action_ticket = str(exc["team_action_ticket"])
+            if exc.get("next_periodic_review_date"):
+                res.next_periodic_review_date = str(exc["next_periodic_review_date"])
+
+        # Compute 90-day Reassessment SLA Escalation Ladder (T-14d / T-7d / T-0 EXPIRED)
+        days_left = 90
+        if res.next_periodic_review_date:
+            try:
+                rev_date = datetime.strptime(res.next_periodic_review_date[:10], "%Y-%m-%d").date()
+                days_left = (rev_date - today_dt).days
+            except ValueError:
+                days_left = 90
+        res.days_until_reassessment = days_left
+        if days_left <= 0:
+            res.reassessment_sla_status = f"EXPIRED (T{days_left}d)"
+            res.sdlc_governance_stage = f"EXPIRED: Periodic Reassessment Due ({res.next_periodic_review_date})"
+        elif days_left <= 7:
+            res.reassessment_sla_status = f"Escalation Due (T-{days_left}d)"
+        elif days_left <= 14:
+            res.reassessment_sla_status = f"Reminder Due (T-{days_left}d)"
+        else:
+            res.reassessment_sla_status = f"Healthy (T-{days_left}d)"
+
+    return results
+
+
+def scaffold_gap_policies(results: List[MappingResult], policies_root: str = "policies") -> List[str]:
+    """
+    Automatically writes ready-to-review draft policy files and companion unit test stubs
+    for every Wiz -> Sentinel and Sentinel -> Wiz gap into policies/*/drafts/.
+    """
+    created_files: List[str] = []
+    for res in results:
+        if "Bidirectional Parity" in res.gap_direction:
+            continue
+
+        cloud_slug = res.cloud_provider.lower()
+        base_slug = re.sub(r"[^a-z0-9_-]+", "-", (res.wiz_short_id if res.wiz_short_id != "UNMAPPED" else res.azure_policy_guid).lower()).strip("-")
+
+        if res.generated_sentinel_skeleton.strip():
+            sent_dir = os.path.join(policies_root, "sentinel", cloud_slug, "drafts")
+            os.makedirs(sent_dir, exist_ok=True)
+            sent_file = os.path.join(sent_dir, f"{base_slug}.sentinel")
+            with open(sent_file, "w", encoding="utf-8") as sf:
+                sf.write(res.generated_sentinel_skeleton.rstrip() + "\n")
+            created_files.append(sent_file)
+
+            test_dir = os.path.join(sent_dir, "test", base_slug)
+            os.makedirs(test_dir, exist_ok=True)
+            pass_hcl = os.path.join(test_dir, "pass.hcl")
+            with open(pass_hcl, "w", encoding="utf-8") as pf:
+                pf.write(f'# Auto-scaffolded Sentinel unit test stub for {base_slug}\ntest {{\n  rules = {{\n    main = true\n  }}\n}}\n')
+            created_files.append(pass_hcl)
+
+        if res.generated_rego_skeleton.strip():
+            rego_dir = os.path.join(policies_root, "wiz_rego", "drafts")
+            os.makedirs(rego_dir, exist_ok=True)
+            rego_file = os.path.join(rego_dir, f"{base_slug}.rego")
+            with open(rego_file, "w", encoding="utf-8") as rf:
+                rf.write(res.generated_rego_skeleton.rstrip() + "\n")
+            created_files.append(rego_file)
+
+            rego_test = os.path.join(rego_dir, f"{base_slug}_test.rego")
+            with open(rego_test, "w", encoding="utf-8") as rtf:
+                rtf.write(
+                    f"package wiz\n\n"
+                    f"# Auto-scaffolded OPA Rego test stub for {base_slug}\n"
+                    f"test_{base_slug.replace('-', '_')}_fails_when_missing_attribute {{\n"
+                    f'    result == "FAIL" with input as {{"id": "test-resource-1"}}\n'
+                    f"}}\n"
+                )
+            created_files.append(rego_test)
+
+        if "Custom" in res.checkov_status and res.generated_checkov_yaml.strip():
+            ckv_dir = os.path.join(policies_root, "checkov", "drafts")
+            os.makedirs(ckv_dir, exist_ok=True)
+            ckv_file = os.path.join(ckv_dir, f"{base_slug}.yaml")
+            with open(ckv_file, "w", encoding="utf-8") as cf:
+                cf.write(res.generated_checkov_yaml.rstrip() + "\n")
+            created_files.append(ckv_file)
+
+    logger.info("Auto-scaffolded %d draft policy & test files under %s/*/drafts/", len(created_files), policies_root)
+    return created_files
+
+
+def record_daily_metrics(results: List[MappingResult], metrics_path: str = "data/metrics_history.jsonl") -> Dict[str, Any]:
+    """Upserts today's UTC governance summary row into data/metrics_history.jsonl for trend charts."""
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    total = len(results)
+    parity = sum(1 for r in results if "Bidirectional Parity" in r.gap_direction)
+    w2s = sum(1 for r in results if "Wiz -> Sentinel" in r.gap_direction)
+    s2w = sum(1 for r in results if "Sentinel -> Wiz" in r.gap_direction)
+    aws_rows = [r for r in results if r.cloud_provider == "AWS"]
+    az_rows = [r for r in results if r.cloud_provider == "AZURE"]
+    gcp_rows = [r for r in results if r.cloud_provider == "GCP"]
+    aws_parity = round(100.0 * sum(1 for r in aws_rows if "Bidirectional Parity" in r.gap_direction) / len(aws_rows), 1) if aws_rows else 0.0
+    az_parity = round(100.0 * sum(1 for r in az_rows if "Bidirectional Parity" in r.gap_direction) / len(az_rows), 1) if az_rows else 0.0
+    gcp_parity = round(100.0 * sum(1 for r in gcp_rows if "Bidirectional Parity" in r.gap_direction) / len(gcp_rows), 1) if gcp_rows else 0.0
+
+    entry = {
+        "date": today_str,
+        "total_controls": total,
+        "parity_count": parity,
+        "parity_pct": round(100.0 * parity / total, 1) if total else 0.0,
+        "wiz_to_sentinel_gaps": w2s,
+        "sentinel_to_wiz_gaps": s2w,
+        "aws_parity_pct": aws_parity,
+        "azure_parity_pct": az_parity,
+        "gcp_parity_pct": gcp_parity,
+        "expired_exceptions": sum(1 for r in results if r.days_until_reassessment <= 0),
+        "due_soon_exceptions": sum(1 for r in results if 0 < r.days_until_reassessment <= 14),
+        "pinned_mappings": sum(1 for r in results if r.mapping_pinned),
+    }
+
+    existing: List[Dict[str, Any]] = []
+    if os.path.isfile(metrics_path):
+        with open(metrics_path, "r", encoding="utf-8") as mf:
+            for line in mf:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                    if row.get("date") != today_str:
+                        existing.append(row)
+                except json.JSONDecodeError:
+                    continue
+    existing.append(entry)
+    parent = os.path.dirname(metrics_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(metrics_path, "w", encoding="utf-8") as mf:
+        for row in existing:
+            mf.write(json.dumps(row) + "\n")
+    logger.info("Recorded daily governance metrics snapshot for %s in %s", today_str, metrics_path)
+    return entry
+
+
+def write_delta_digest_markdown(results: List[MappingResult], digest_path: str = "reports/daily_delta_digest.md") -> None:
+    """Writes a delta-only daily Markdown briefing suitable for PR descriptions, Slack/Teams, or GitHub Issues."""
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    total = len(results)
+    parity = sum(1 for r in results if "Bidirectional Parity" in r.gap_direction)
+    parity_pct = round(100.0 * parity / total, 1) if total else 0.0
+    pinned = sum(1 for r in results if r.mapping_pinned)
+    new_policies = [r for r in results if r.is_new_policy]
+    new_or_updated = [r for r in results if r.is_new_policy or "New CCR" in r.ccr_change_status or "Updated CCR" in r.ccr_change_status or "Drift" in r.ccr_change_status]
+    escalations = [r for r in results if r.days_until_reassessment <= 14]
+    gaps = [r for r in results if "Bidirectional Parity" not in r.gap_direction]
+
+    lines = [
+        f"# Daily Multi-Cloud Policy Governance Delta Digest ({today_str})",
+        "",
+        f"- **Schema Version:** `{SCHEMA_VERSION}`",
+        f"- **3-Layer Parity:** **{parity}/{total} ({parity_pct}%)** · **SME Pinned 1:1:1:** {pinned}",
+        f"- **New Policies Detected:** {len(new_policies)} · **24h Intake / Updated / Drift:** {len(new_or_updated)}",
+        f"- **Open Bidirectional Gaps:** {len(gaps)}",
+        f"- **90-Day Reassessment Escalations (<=14d or Expired):** {len(escalations)}",
+        "",
+        "## Actionable 24h Intake, New Policies & Drift Queue",
+    ]
+    if new_or_updated:
+        for r in new_or_updated:
+            new_tag = "[NEW POLICY] " if r.is_new_policy else ""
+            lines.append(f"- {new_tag}**[{r.cloud_provider}] `{r.wiz_short_id}`** ({r.wiz_severity}) — {r.ccr_change_status} · Last Updated: `{r.last_policy_update_at or r.wiz_updated_at}` · Owner: *{r.approver_signoff}*")
+    else:
+        lines.append("- No new or drifted rules detected in the last 24 hours.")
+
+    lines.extend(["", "## 90-Day Reassessment Escalation Ladder (T-14d / T-7d / T-0)"])
+    if escalations:
+        for r in escalations:
+            lines.append(f"- **{r.reassessment_sla_status}** — `[{r.cloud_provider}] {r.azure_policy_guid}` (Review: `{r.next_periodic_review_date}`, Ticket: `{r.team_action_ticket}`, Owner: *{r.approver_signoff}*)")
+    else:
+        lines.append("- All documented exceptions are healthy (>14 days remaining).")
+
+    lines.extend(["", "## Open Bidirectional Gaps (Auto-Scaffolded for Custom Rule Engineering Lead)"])
+    if gaps:
+        for r in gaps:
+            lines.append(f"- **{r.gap_direction}** — `[{r.cloud_provider}] {r.azure_policy_name}` · L1: `{r.checkov_id}` · Ticket: `{r.team_action_ticket}`")
+    else:
+        lines.append("- Full 3-layer parity achieved across all tracked policies.")
+
+    parent = os.path.dirname(digest_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(digest_path, "w", encoding="utf-8") as df:
+        df.write("\n".join(lines) + "\n")
+    logger.info("Saved delta-only daily digest to %s", digest_path)
+
+
+def export_audit_evidence_manifest(file_paths: List[str], manifest_path: str = "reports/audit_evidence_manifest.json") -> Dict[str, Any]:
+    """Generates a SHA-256 signed audit evidence manifest across all SDLC governance deliverables."""
+    artifacts = []
+    for path in sorted(set(file_paths)):
+        if not path or not os.path.isfile(path):
+            continue
+        h = hashlib.sha256()
+        size = os.path.getsize(path)
+        with open(path, "rb") as af:
+            for chunk in iter(lambda: af.read(65536), b""):
+                h.update(chunk)
+        artifacts.append({
+            "path": path.replace("\\", "/"),
+            "sha256": h.hexdigest(),
+            "bytes": size,
+        })
+
+    manifest = {
+        "schema_version": SCHEMA_VERSION,
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "audit_observation": "Noncompliance with SDLC Practices for Automated Cloud Security Policy Deployments",
+        "artifact_count": len(artifacts),
+        "artifacts": artifacts,
+    }
+    parent = os.path.dirname(manifest_path)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    with open(manifest_path, "w", encoding="utf-8") as mf:
+        json.dump(manifest, mf, indent=2)
+    logger.info("Exported SHA-256 audit evidence manifest (%d files) to %s", len(artifacts), manifest_path)
+    return manifest
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Multi-Cloud (AWS & Azure) Daily SDLC Governance & 3-Layer Tri-Mapper (Checkov <-> Sentinel <-> Wiz)."
+        description="Multi-Cloud (AWS, Azure & GCP) Daily SDLC Governance & 3-Layer Tri-Mapper v8.0 (Checkov <-> Sentinel <-> Wiz)."
     )
-    parser.add_argument("--sync-all-daily", action="store_true", help="Automated Daily Multi-Cloud Sync: polls all configured services (AWS, Azure, Wiz, HCP Terraform, local Sentinel/Checkov) and saves dated snapshots")
+    parser.add_argument("--sync-all-daily", action="store_true", help="Automated Daily Multi-Cloud Sync: polls all configured services (AWS, Azure, GCP, Wiz, HCP Terraform, local Sentinel/Checkov) and saves dated snapshots")
     parser.add_argument("--snapshot-dir", default="data/daily_snapshots", help="Directory to store dated daily policy snapshots when --sync-all-daily is used")
-    parser.add_argument("--sentinel-dir", help="Path to local directory containing .sentinel files and sentinel.hcl (AWS & Azure)")
+    parser.add_argument("--sentinel-dir", help="Path to local directory containing .sentinel files and sentinel.hcl (AWS, Azure & GCP)")
     parser.add_argument("--live-tfc", action="store_true", help="Fetch HashiCorp Sentinel policies directly from HCP Terraform / TFE API")
     parser.add_argument("--live-aws", action="store_true", help="Fetch AWS Config Rules & AWS Organizations SCPs directly from AWS API/CLI")
     parser.add_argument("--aws-region", default="us-east-1", help="AWS region for --live-aws Config rules query (default: us-east-1)")
     parser.add_argument("--live-azure", action="store_true", help="Fetch Azure Policy definitions directly from Azure ARM API/SDK")
     parser.add_argument("--subscription-id", help="Azure Subscription ID for --live-azure scope")
     parser.add_argument("--management-group-id", help="Azure Management Group ID for --live-azure scope")
+    parser.add_argument("--live-gcp", action="store_true", help="Fetch Google Cloud Org Policies, Cloud Armor Security Policies & SCC SHA modules live")
+    parser.add_argument("--gcp-org-id", help="Google Cloud Organization ID for --live-gcp scope")
+    parser.add_argument("--gcp-project-id", help="Google Cloud Project ID for --live-gcp Cloud Armor & Org Policy scope")
     parser.add_argument("--tfc-org", help="HCP Terraform / Terraform Enterprise Organization name for --live-tfc")
     parser.add_argument("--tfc-url", default="https://app.terraform.io", help="HCP Terraform or TFE base URL")
     parser.add_argument("--azure-json", help="Optional path to exported Azure Sentinel JSON file")
     parser.add_argument("--aws-sentinel-json", help="Optional path to exported AWS HashiCorp Sentinel JSON file")
+    parser.add_argument("--gcp-json", help="Optional path to exported GCP Security Policy / Sentinel JSON file")
     parser.add_argument("--wiz-json", help="Path to exported Wiz cloudConfigurationRules JSON file")
-    parser.add_argument("--live-wiz", action="store_true", help="Fetch AWS & Azure Wiz CCRs directly from Wiz GraphQL API")
-    parser.add_argument("--cloud-providers", nargs="+", default=["AZURE", "AWS"], help="Cloud providers to query (default: AZURE AWS)")
+    parser.add_argument("--live-wiz", action="store_true", help="Fetch AWS, Azure & GCP Wiz CCRs directly from Wiz GraphQL API")
+    parser.add_argument("--cloud-providers", nargs="+", default=["AZURE", "AWS", "GCP"], help="Cloud providers to query (default: AZURE AWS GCP)")
     parser.add_argument("--since-days", type=int, default=1, help="Daily days window to flag New/Updated policies (default: 1)")
     parser.add_argument("--reassessment-days", type=int, default=90, help="Periodic review cycle in days for rule exceptions (default: 90)")
     parser.add_argument("--baseline-audit-json", help="Optional previous signed-off audit JSON file to carry forward approvals and detect rule/framework drift or expired exceptions")
-    parser.add_argument("--config-json", help="Optional JSON file overriding resource type map and scoring weights")
-    parser.add_argument("--output-csv", default="sdlc_cloud_policy_governance_audit.csv", help="Output CSV file path")
-    parser.add_argument("--output-json", help="Optional output JSON file path")
-    parser.add_argument("--output-html", help="Optional standalone interactive HTML mapping report path")
-    parser.add_argument("--threshold", type=float, default=0.42, help="Minimum similarity threshold (0.0-1.0)")
-    parser.add_argument("--demo", action="store_true", help="Run self-test with AWS & Azure Checkov + Sentinel + Wiz sample policies")
+    parser.add_argument("--config-json", help="Optional JSON file overriding resource type map and scoring weights (auto-loads config/custom_taxonomy.json if present)")
+    parser.add_argument("--verified-mappings-json", help="Optional SME-pinned 1:1:1 mapping overrides (auto-loads config/verified_mappings.json if present)")
+    parser.add_argument("--exceptions-registry-json", help="Optional Git-governed exceptions registry (auto-loads data/exceptions_registry.json if present)")
+    parser.add_argument("--scaffold-gaps", action="store_true", help="Auto-scaffold draft Checkov/Sentinel/Rego policy files + test stubs under policies/*/drafts/")
+    parser.add_argument("--record-metrics", action="store_true", help="Record daily governance KPI summary row into data/metrics_history.jsonl")
+    parser.add_argument("--metrics-path", default="data/metrics_history.jsonl", help="Path to metrics history JSONL file")
+    parser.add_argument("--digest-md", default="reports/daily_delta_digest.md", help="Output path for delta-only Markdown daily digest")
+    parser.add_argument("--evidence-manifest", default="reports/audit_evidence_manifest.json", help="Output path for SHA-256 signed audit evidence manifest")
+    parser.add_argument("--output-csv", default="reports/sdlc_cloud_policy_governance_audit.csv", help="Output CSV file path (default: reports/sdlc_cloud_policy_governance_audit.csv)")
+    parser.add_argument("--output-json", default="data/baseline_sdlc_audit.json", help="Output JSON file path (default: data/baseline_sdlc_audit.json)")
+    parser.add_argument("--output-html", default="reports/interactive_mapping_report.html", help="Standalone interactive HTML mapping report path (default: reports/interactive_mapping_report.html)")
+    parser.add_argument("--threshold", type=float, default=None, help="Minimum similarity threshold (0.0-1.0, default: 0.42 or custom_taxonomy.json)")
+    parser.add_argument("--demo", action="store_true", help="Run self-test with AWS, Azure & GCP Checkov + Sentinel + Wiz sample policies")
 
     args = parser.parse_args()
 
@@ -1849,19 +2727,31 @@ def main() -> None:
     if len(sys.argv) == 1:
         logger.info("No CLI arguments provided (VS Code Run detected) — running in default Demo/Local mode...")
         args.demo = True
-        if not args.output_json:
-            args.output_json = "sdlc_cloud_policy_governance_audit.json"
-        if not args.output_html:
-            args.output_html = "interactive_mapping_report.html"
 
     resource_map = dict(DEFAULT_MULTICLOUD_RESOURCE_MAP)
     weights = dict(DEFAULT_WEIGHTS)
-    if args.config_json:
-        with open(args.config_json, "r", encoding="utf-8") as cf:
+    config_path = args.config_json
+    if not config_path and os.path.isfile("config/custom_taxonomy.json"):
+        config_path = "config/custom_taxonomy.json"
+    threshold = 0.42
+    if config_path:
+        with open(config_path, "r", encoding="utf-8") as cf:
             cfg = json.load(cf)
-            for k, v in (cfg.get("resource_map") or {}).items():
+            for k, v in (cfg.get("resource_map") or cfg.get("resource_taxonomy") or {}).items():
                 resource_map[k.lower()] = {str(x).lower() for x in v}
             weights.update(cfg.get("weights") or {})
+            scoring_weights = cfg.get("scoring_weights") or {}
+            if "framework_crosswalk_boost" in scoring_weights:
+                weights["control_boost_per_match"] = float(scoring_weights["framework_crosswalk_boost"])
+            if "resource_type_boost" in scoring_weights:
+                weights["resource_type"] = float(scoring_weights["resource_type_boost"])
+            if "semantic_sensitivity" in scoring_weights:
+                weights["semantic_sensitivity"] = float(scoring_weights["semantic_sensitivity"])
+            if "min_match_threshold" in scoring_weights:
+                threshold = float(scoring_weights["min_match_threshold"])
+    if args.threshold is not None:
+        threshold = args.threshold
+    args.threshold = threshold
 
     if args.demo:
         raw_pols, raw_wiz = get_demo_datasets()
@@ -1876,12 +2766,16 @@ def main() -> None:
             with open(args.aws_sentinel_json, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 raw_pols.extend(data.get("value", data) if isinstance(data, dict) else data)
+        if args.gcp_json:
+            with open(args.gcp_json, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                raw_pols.extend(data.get("value", data) if isinstance(data, dict) else data)
 
         pol_records = parse_policy_controls(raw_pols)
         if args.sentinel_dir and os.path.isdir(args.sentinel_dir):
             pol_records.extend(parse_sentinel_directory(args.sentinel_dir))
 
-        # Handle --sync-all-daily auto-detection of configured cloud credentials
+        # Handle --sync-all-daily auto-detection of configured cloud credentials (AWS, Azure, GCP, TFC, Wiz)
         if args.sync_all_daily:
             if os.path.isdir("./policies/sentinel") and not args.sentinel_dir:
                 pol_records.extend(parse_sentinel_directory("./policies/sentinel"))
@@ -1892,6 +2786,13 @@ def main() -> None:
                 args.live_aws = True
             if os.environ.get("AZURE_CLIENT_ID") or os.environ.get("AZURE_ACCESS_TOKEN"):
                 args.live_azure = True
+            if (
+                os.environ.get("GCP_ACCESS_TOKEN")
+                or os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
+                or os.environ.get("GCP_PROJECT_ID")
+                or os.environ.get("GCP_ORG_ID")
+            ):
+                args.live_gcp = True
             if os.environ.get("WIZ_CLIENT_ID") and os.environ.get("WIZ_CLIENT_SECRET") and os.environ.get("WIZ_API_URL"):
                 args.live_wiz = True
 
@@ -1909,9 +2810,16 @@ def main() -> None:
                     management_group_id=args.management_group_id or os.environ.get("AZURE_MANAGEMENT_GROUP_ID"),
                 )
             )
+        if args.live_gcp:
+            pol_records.extend(
+                fetch_gcp_policies_live(
+                    gcp_org_id=args.gcp_org_id or os.environ.get("GCP_ORG_ID"),
+                    gcp_project_id=args.gcp_project_id or os.environ.get("GCP_PROJECT_ID"),
+                )
+            )
 
         if not pol_records:
-            parser.error("Provide --sentinel-dir, --live-tfc, --azure-json, --aws-sentinel-json, or --demo.")
+            parser.error("Provide --sentinel-dir, --live-tfc, --live-aws, --live-azure, --live-gcp, --azure-json, --aws-sentinel-json, --gcp-json, or --demo.")
 
         if args.live_wiz:
             auth_url = os.environ.get("WIZ_AUTH_URL", "https://auth.app.wiz.io/oauth/token")
@@ -1937,7 +2845,7 @@ def main() -> None:
 
     wiz_records = parse_wiz_rules(raw_wiz, since_days=args.since_days)
     logger.info(
-        "Loaded %d HashiCorp Sentinel Controls and %d Wiz CCRs (Bi-Weekly %dd window).",
+        "Loaded %d HashiCorp Sentinel Controls and %d Wiz CCRs (Daily %dd window).",
         len(pol_records),
         len(wiz_records),
         args.since_days,
@@ -1952,6 +2860,11 @@ def main() -> None:
         weights=weights,
     )
     mappings = apply_baseline_diff_and_expiration_check(mappings, args.baseline_audit_json)
+
+    verified_path = args.verified_mappings_json or ("config/verified_mappings.json" if os.path.isfile("config/verified_mappings.json") else None)
+    exceptions_path = args.exceptions_registry_json or ("data/exceptions_registry.json" if os.path.isfile("data/exceptions_registry.json") else None)
+    mappings = apply_verified_mappings_and_exceptions(mappings, verified_path, exceptions_path)
+
     if args.sync_all_daily and args.snapshot_dir:
         day_folder = os.path.join(args.snapshot_dir, datetime.now(timezone.utc).strftime("%Y-%m-%d"))
         os.makedirs(day_folder, exist_ok=True)
@@ -1960,6 +2873,7 @@ def main() -> None:
             json.dump(
                 {
                     "snapshot_date": datetime.now(timezone.utc).isoformat(),
+                    "schema_version": SCHEMA_VERSION,
                     "controls_count": len(pol_records),
                     "wiz_rules_count": len(wiz_records),
                     "mappings": [asdict(m) for m in mappings],
@@ -1968,7 +2882,30 @@ def main() -> None:
                 indent=2,
             )
         logger.info("Saved daily multi-cloud policy snapshot to %s", snap_file)
+
     write_outputs(mappings, args.output_csv, args.output_json, args.output_html)
+
+    scaffolded_files: List[str] = []
+    if args.scaffold_gaps or args.sync_all_daily:
+        scaffolded_files = scaffold_gap_policies(mappings)
+
+    if args.record_metrics or args.sync_all_daily:
+        record_daily_metrics(mappings, args.metrics_path)
+
+    if args.digest_md:
+        write_delta_digest_markdown(mappings, args.digest_md)
+
+    if args.evidence_manifest:
+        evidence_targets = [
+            args.output_csv,
+            args.output_json or "",
+            args.output_html or "",
+            args.digest_md or "",
+            config_path or "",
+            verified_path or "",
+            exceptions_path or "",
+        ] + scaffolded_files
+        export_audit_evidence_manifest(evidence_targets, args.evidence_manifest)
 
 
 if __name__ == "__main__":
